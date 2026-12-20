@@ -1,4 +1,4 @@
-import type { CatPalette, CelebrationBanner, LeaderboardEntry, ShapeDef } from '../types/game';
+import type { CatPalette, CelebrationBanner, ShapeDef } from '../types/game';
 
 export const GRID_SIZE = 8;
 export const ALL_CLEAR_BONUS = 360;
@@ -37,14 +37,6 @@ export const CAT_PALETTES: readonly CatPalette[] = Object.freeze([
   { name: 'Чёрный кот', src: './assets/images/cats/cat-black.png', particle: ['#8D88A8', '#524D6B', '#C9B8FF', '#F2D06B'] },
   { name: 'Голубой кот', src: './assets/images/cats/cat-blue.png', particle: ['#C3EAFF', '#76C1F0', '#96E8CF', '#FFFFFF'] },
   { name: 'Лавандовый кот', src: './assets/images/cats/cat-lavender.png', particle: ['#DFD0FF', '#B494F5', '#C2D8FF', '#FFFFFF'] },
-]);
-
-export const STARTER_LEADERBOARD: readonly LeaderboardEntry[] = Object.freeze([
-  { name: 'Луна', score: 1450, maxCombo: 5, avatar: 4, seeded: true },
-  { name: 'Зефир', score: 880, maxCombo: 4, avatar: 3, seeded: true },
-  { name: 'Облачко', score: 520, maxCombo: 3, avatar: 0, seeded: true },
-  { name: 'Персик', score: 280, maxCombo: 2, avatar: 1, seeded: true },
-  { name: 'Мурка', score: 120, maxCombo: 1, avatar: 2, seeded: true },
 ]);
 
 export const RANDOM_CAT_NAMES: readonly string[] = Object.freeze([

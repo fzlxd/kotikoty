@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:ci
+      - run: npm run build
+
+      - name: Production hygiene & update-artifact guard
+        run: |
+          test -f dist/version.json
+          test -f dist/sw.js
+          node -e "
+            const fs = require('node:fs');
+            const html = fs.readFileSync('dist/index.html', 'utf8');
+            if (/\\sstyle=\\s*[\"']/i.test(html)) throw new Error('Inline style attribute found in dist/index.html');
+            if (/<script(?![^>]*\\bsrc=)[^>]*>/i.test(html)) throw new Error('Inline script tag found in dist/index.html');
+            const version = JSON.parse(fs.readFileSync('dist/version.json', 'utf8'));
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            if (version.version !== pkg.version) throw new Error('version.json mismatch');
+          "
+          ! grep -rn "STARTER_LEADERBOARD" src/ public/ index.html dist/

@@ -64,7 +64,19 @@ export interface LeaderboardEntry {
   score: number;
   maxCombo: number;
   avatar: number;
-  seeded: boolean;
+}
+
+export interface ReleaseManifest {
+  version: string;
+  buildId: string;
+  minNativeVersion: string;
+  builtAt: string;
+}
+
+export interface OtaAdapter {
+  notifyAppReady(): Promise<void>;
+  checkForUpdate(currentVersion: string): Promise<string | null>;
+  applyPendingUpdate(): Promise<boolean>;
 }
 
 export interface RunStats {

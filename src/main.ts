@@ -45,7 +45,9 @@ import {
   saveSfxVolume,
   upsertPlayerScore,
 } from './platform/storage';
+import { Capacitor } from '@capacitor/core';
 import { createNativeBridge, getHapticTier } from './platform/nativeBridge';
+import { createAppUpdater } from './platform/updater';
 import { createAudioManager } from './engine/audio';
 import { createFxManager } from './engine/fx';
 import { runSplashPreloader } from './engine/preloader';
@@ -139,7 +141,12 @@ const loaderFillLeft = document.getElementById('loader-fill-left');
 const loaderFillRight = document.getElementById('loader-fill-right');
 const loaderStatusEl = document.getElementById('loader-status');
 const loaderPctEl = document.getElementById('loader-pct');
+const settingsUpdateBtn = document.getElementById('settings-update-btn');
 const appVersionEl = document.getElementById('app-version');
+const updateToastEl = document.getElementById('update-toast');
+const updateToastTextEl = document.getElementById('update-toast-text');
+const updateApplyBtn = document.getElementById('update-apply-btn');
+const updateDismissBtn = document.getElementById('update-dismiss-btn');
 
 if (appVersionEl) {
   appVersionEl.textContent = `kotikoty v${__APP_VERSION__}`;
@@ -176,6 +183,24 @@ let lastHapticsIntensity = hapticsIntensity > 0 ? hapticsIntensity : DEFAULT_HAP
 
 const nativeBridge = createNativeBridge({
   getHapticsSettings: () => ({ enabled: hapticsEnabled, intensity: hapticsIntensity }),
+});
+let updateToastDismissed = false;
+const appUpdater = createAppUpdater({
+  currentVersion: __APP_VERSION__,
+  isNative: Capacitor.isNativePlatform(),
+  onUpdateReady: (nextVersion) => {
+    const hasNum = /^\d+\.\d+\.\d+$/.test(nextVersion);
+    if (updateToastTextEl) {
+      updateToastTextEl.textContent = hasNum ? `Доступна версия v${nextVersion}` : 'Доступно обновление';
+    }
+    if (settingsUpdateBtn) {
+      settingsUpdateBtn.textContent = hasNum ? `Обновить до v${nextVersion}` : 'Установить обновление';
+      settingsUpdateBtn.classList.remove('hidden');
+    }
+    if (updateToastEl && !updateToastDismissed) {
+      updateToastEl.classList.remove('hidden');
+    }
+  },
 });
 const runLedger = createRunLedger();
 const scoreAnimator = createScoreAnimator(scoreEl, bestEl);
@@ -1420,9 +1445,49 @@ restartBtn.addEventListener('click', () => {
   audio.ensureAudio();
   audio.sfx.uiClick();
   nativeBridge.hapticUiTap();
+  if (appUpdater.isUpdateReady()) {
+    void appUpdater.applyUpdate();
+    return;
+  }
   resetGame();
 });
-playAgainBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticUiTap(); resetGame(); });
+playAgainBtn.addEventListener('click', () => {
+  audio.ensureAudio();
+  audio.sfx.uiClick();
+  nativeBridge.hapticUiTap();
+  if (appUpdater.isUpdateReady()) {
+    void appUpdater.applyUpdate();
+    return;
+  }
+  resetGame();
+});
+
+if (updateApplyBtn) {
+  updateApplyBtn.addEventListener('click', () => {
+    audio.ensureAudio();
+    audio.sfx.uiClick();
+    nativeBridge.hapticUiTap();
+    void appUpdater.applyUpdate();
+  });
+}
+
+if (settingsUpdateBtn) {
+  settingsUpdateBtn.addEventListener('click', () => {
+    audio.ensureAudio();
+    audio.sfx.uiClick();
+    nativeBridge.hapticUiTap();
+    void appUpdater.applyUpdate();
+  });
+}
+
+if (updateDismissBtn) {
+  updateDismissBtn.addEventListener('click', () => {
+    audio.sfx.uiClick();
+    nativeBridge.hapticUiTap();
+    updateToastDismissed = true;
+    if (updateToastEl) updateToastEl.classList.add('hidden');
+  });
+}
 
 // Initialize
 void nativeBridge.initNativeChrome();
@@ -1447,6 +1512,7 @@ runSplashPreloader({
     fx.resize();
     renderTray();
     audio.tryStartBgm();
+    appUpdater.start();
   },
   onHidden: () => {
     if (!playerName) openNameModal({ mode: 'onboard' });

@@ -1,18 +1,19 @@
-# kotikoty — документация (`v1.1.0`)
+# kotikoty — документация (`v1.2.0`)
 
-Пазл-игра в стиле Block Blast (поле `8×8`) с пастельными 3D-котиками, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, выровненным звуком, онбордингом игрока и локальной таблицей лидеров.
+Пазл-игра в стиле Block Blast (поле `8×8`) с пастельными 3D-котиками, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, выровненным звуком, бесшовными обновлениями, онбордингом игрока и локальной таблицей лидеров только для настоящих игроков.
 
 ## Структура проекта
 
 ```text
 kotikoty/
 ├── index.html                  # Точка входа с PWA/Apple мета-тегами и разметкой
-├── AGENTS.md                   # Инструкции для ИИ-агентов (стандарт AAIF)
-├── package.json                # Единый источник версии (1.1.0), скрипты и зависимости
+├── AGENTS.md                   # Инструкции и 3-уровневые правила для ИИ-агентов (AAIF)
+├── .github/workflows/ci.yml    # CI-проверка (typecheck, test:ci, build, hygiene guard)
+├── package.json                # Единый источник версии (1.2.0), скрипты и зависимости
 ├── tsconfig.json               # Строгий TypeScript 7-конфиг
-├── vite.config.ts              # Vite 8 (base: './', __APP_VERSION__) + Vitest 5
+├── vite.config.ts              # Vite 8 (base: './', __APP_VERSION__, генерация version.json & sw.js)
 ├── capacitor.config.ts         # Конфиг Capacitor 9 для iOS (SPM) и Android
-├── vercel.json                 # Сборка Vite, CSP/заголовки безопасности и кеширование
+├── vercel.json                 # Сборка Vite, CSP (worker-src 'self'), кеш SW/version.json
 ├── public/
 │   ├── manifest.webmanifest    # Манифест PWA (portrait, standalone, #f2ebff)
 │   ├── icons/                  # icon-192.png, icon-512.png, apple-touch-icon.png
@@ -31,15 +32,16 @@ kotikoty/
 │   │   ├── balance.ts          # Адаптивный генератор троек и проверка проходимости
 │   │   └── integrity.ts        # Подписанный конверт localStorage и runLedger
 │   ├── platform/               # Граница Web ↔ Native
-│   │   ├── storage.ts          # Санитизация имени, миграция и хранение рекордов/настроек
-│   │   └── nativeBridge.ts     # Фасад Capacitor 9 (Haptics с силой/переключателем, StatusBar, SplashScreen)
+│   │   ├── storage.ts          # Санитизация имени, миграция, очистка legacy seeded, настройки
+│   │   ├── nativeBridge.ts     # Фасад Capacitor 9 (Haptics, StatusBar, SplashScreen)
+│   │   └── updater.ts          # Бесшовные обновления Web/PWA (SW) и OtaAdapter для Capacitor
 │   ├── engine/                 # Движок эффектов, аудио и загрузки
 │   │   ├── audio.ts            # Кривая pow(v, 1.5), SFX-шина с компрессором, BGM/SFX
 │   │   ├── fx.ts               # Два canvas: искры поля и прозрачные мыльные пузырики
 │   │   └── preloader.ts        # Взвешенная предзагрузка картинок, звука и шрифтов
-│   ├── ui/renderer.ts          # Безопасный DOM-рендер (textContent), попапы, баннеры
+│   ├── ui/renderer.ts          # Безопасный DOM-рендер (textContent), попапы, баннеры, empty state
 │   └── styles/                 # tokens, board, tray, modals, loader, responsive
-├── tests/                      # Vitest-тесты (rules, balance, integrity, audio, haptics)
+├── tests/                      # Vitest-тесты (rules, balance, integrity, storage, updater, audio, haptics)
 └── docs/
     ├── README.md               # Навигация и соглашения проекта
     ├── GAME_DESIGN.md          # Правила, баланс, очки, комбо-баннеры и Game Over
@@ -56,6 +58,8 @@ kotikoty/
 - Документация: `UPPER_SNAKE_CASE.md` в папке `docs/`.
 - TypeScript: строгий режим (`strict: true`, `noUnusedLocals`, `noUnusedParameters`), никаких глобальных переменных в `window`, внутренние хелперы не экспортируются без нужды.
 - Безопасность DOM: никаких шаблонных `innerHTML` с пользовательскими строками — только `createElement` + `textContent`.
+- Чистота продакшен-данных: тестовые/мок/демо-записи (например, фейковые строки рейтинга) запрещены в `src/`, `public/`, `dist/` — все фикстуры живут строго в `tests/`.
+- Бесшовность обновлений: активная партия никогда не перезагружается принудительно; скачанное обновление ждёт безопасного момента.
 - Версионирование: строго по [VERSIONING.md](VERSIONING.md), единственный источник правды — `package.json` (`"version"`).
 
 ## Локальный запуск

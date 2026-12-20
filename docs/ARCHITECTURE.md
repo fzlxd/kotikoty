@@ -1,24 +1,25 @@
-# Архитектура (`v1.1.0`)
+# Архитектура (`v1.2.0`)
 
 ## Слои модулей (TypeScript 7 + Vite 8)
 
 ```text
 index.html
   └── src/main.ts (оркестратор, состояние партии, ввод, импорт 6 CSS-слоёв)
-        ├── src/types/game.ts        (общие интерфейсы и типы)
+        ├── src/types/game.ts        (общие интерфейсы, типы релизного манифеста и OTA)
         ├── src/core/                (100% чистая логика, без DOM и Capacitor)
         │     ├── constants.ts       (конфиг, 37 фигур, фразы, пути ./assets/...)
         │     ├── rules.ts           (математика поля, очки, группы очисток, баннеры)
         │     ├── balance.ts         (адаптивная генерация троек и спасение)
         │     └── integrity.ts       (подписанный конверт localStorage + runLedger)
         ├── src/platform/            (граница Web ↔ Capacitor Native)
-        │     ├── storage.ts         (санитизация, миграция и хранение рекордов/настроек)
-        │     └── nativeBridge.ts    (Haptics, StatusBar, SplashScreen + web fallback)
+        │     ├── storage.ts         (санитизация, миграция, очистка legacy seeded, настройки)
+        │     ├── nativeBridge.ts    (Haptics, StatusBar, SplashScreen + web fallback)
+        │     └── updater.ts         (Service Worker lifecycle + OtaAdapter + semver-проверки)
         ├── src/engine/
         │     ├── audio.ts           (BGM + place.wav + SFX-шина с компрессором)
         │     ├── fx.ts              (canvas искр + canvas прозрачных пузыриков)
         │     └── preloader.ts       (взвешенная предзагрузка ресурсов)
-        └── src/ui/renderer.ts       (безопасный DOM-рендер, попапы, баннеры, твин счёта)
+        └── src/ui/renderer.ts       (безопасный DOM-рендер, попапы, баннеры, empty state, твин счёта)
 ```
 
 Сборка Vite использует `base: './'`, поэтому одинаково корректно работает на Vercel CDN и внутри нативных `WKWebView` / Android `WebView` с Capacitor 9. Ни один модуль не пишет данные в `window`.
@@ -69,3 +70,29 @@ index.html
   - iOS Safari / desktop: безопасный no-op.
   События: `hapticUiTap`, `hapticPick`, `hapticSnapPreview`, `hapticPlace`, `hapticClear(lines, combo)` (синхронно со всплеском пузыриков `205ms` и отдачей поля), `hapticAllClear`, `hapticNewRecord`, `hapticTrayRefill`, `hapticInvalid` (неверный дроп и тряска пустого имени), `hapticGameOver`, `hapticPreview`.
 - Приоритет `Escape`: смена имени → «Таблица лидеров» → «Настройки» → активное перетаскивание → выбранная фигура.
+
+## Бесшовные обновления (Web/PWA + Mobile OTA)
+
+Принцип — **разделение загрузки и активации** (как в современных мобильных играх):
+
+1. **Сборка (`vite.config.ts` → `kotikotyReleaseManifestPlugin`):** при каждом production-билде генерируются:
+   - `dist/version.json` (`{ version, buildId, minNativeVersion, builtAt }`) — единый манифест версии с `sha256`-хешем бандла;
+   - `dist/sw.js` — версионированный Service Worker (`kotikoty-v<buildId>`) со списком всех файлов `dist/`.
+2. **Жизненный цикл Web/PWA (`src/platform/updater.ts`):**
+   - В `vite dev` и внутри нативного Capacitor (`isNative === true`) браузерный SW не регистрируется.
+   - На вебе SW регистрируется после готовности preloader (`updateViaCache: 'none'`).
+   - При первом визите SW активируется сразу; при последующих обновлениях **остаётся в состоянии `waiting`**, не прерывая текущую партию.
+   - Проверка обновлений идёт при старте, при возврате на вкладку (`visibilitychange`, троттлинг `>= 60 с`) и раз в `15 мин`.
+   - Применение (`APPLY_UPDATE` → `skipWaiting()` → перезагрузка по `controllerchange`) запускается только по клику на плашку `#update-toast`, из `#settings-update-btn` или автоматически при старте новой партии (`Играть снова` / `Новая игра`).
+3. **Кеширование и атомарные деплои (`vercel.json`):**
+   - `/sw.js` и `/version.json`: `Cache-Control: no-cache, no-store, must-revalidate`.
+   - `/` и `/index.html`: `no-cache` (в SW — `network-first` с оффлайн-fallback на кеш).
+   - Хешированные JS/CSS в `/assets/*`: `immutable` (`max-age=31536000`).
+   - Нехешированные `/assets/audio/*` и `/assets/images/*`: `max-age=86400, stale-while-revalidate=604800`.
+   - Vercel переключает продакшен атомарно — старые клиенты не получают битых чанков до завершения скачивания нового SW.
+4. **Реальная таблица лидеров без тестовых данных (`src/platform/storage.ts`):**
+   - `loadLeaderboard()` возвращает `[]` на чистой установке и автоматически вырезает устаревшие `seeded: true` записи из прошлых версий с переподписью `kotikoty_leaderboard_v2`.
+   - При пустом списке `renderLeaderboardList` отображает `.lb-empty`.
+   - Все тестовые фикстуры изолированы строго в `tests/`.
+5. **Готовность к мобильному OTA (`OtaAdapter`):**
+   - `updater.ts` принимает адаптер нативных обновлений (`notifyAppReady`, `checkForUpdate`, `applyPendingUpdate`) и экспортирует чистые проверки `isNativeCompatible(currentNative, minNative)` для безопасной совместимости JS-бандла с установленным бинарником iOS/Android.

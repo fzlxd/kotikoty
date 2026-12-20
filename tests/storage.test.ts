@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as constants from '../src/core/constants';
+import { STORAGE_KEYS } from '../src/core/constants';
+import { wrapSignedPayload } from '../src/core/integrity';
+import {
+  getLeaderboardEntry,
+  getPlayerRank,
+  loadLeaderboard,
+  upsertPlayerScore,
+} from '../src/platform/storage';
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+describe('real-only leaderboard storage & legacy migration', () => {
+  let memStorage: Storage;
+
+  beforeEach(() => {
+    memStorage = createMemoryStorage();
+    vi.stubGlobal('localStorage', memStorage);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('does not expose any starter or seeded leaderboard constant', () => {
+    expect('STARTER_LEADERBOARD' in constants).toBe(false);
+  });
+
+  it('starts empty on a brand-new install and round-trips signed empty array', () => {
+    expect(loadLeaderboard()).toEqual([]);
+    expect(memStorage.getItem(STORAGE_KEYS.LEADERBOARD)).toBeTruthy();
+    expect(loadLeaderboard()).toEqual([]);
+  });
+
+  it('strips legacy seeded:true entries from signed v2 storage while keeping real players', () => {
+    const legacyV2 = [
+      { name: 'ФейкБот1', score: 1450, maxCombo: 5, avatar: 4, seeded: true },
+      { name: 'ФейкБот2', score: 880, maxCombo: 4, avatar: 3, seeded: true },
+      { name: 'Тамерлан', score: 420, maxCombo: 3, avatar: 1, seeded: false },
+    ];
+    memStorage.setItem(STORAGE_KEYS.LEADERBOARD, wrapSignedPayload(legacyV2));
+
+    const migrated = loadLeaderboard();
+    expect(migrated).toEqual([{ name: 'Тамерлан', score: 420, maxCombo: 3, avatar: 1 }]);
+    expect('seeded' in migrated[0]).toBe(false);
+
+    const rewritten = JSON.parse(memStorage.getItem(STORAGE_KEYS.LEADERBOARD)!) as {
+      data: Array<Record<string, unknown>>;
+    };
+    expect(rewritten.data).toHaveLength(1);
+    expect(rewritten.data[0].name).toBe('Тамерлан');
+    expect('seeded' in rewritten.data[0]).toBe(false);
+  });
+
+  it('returns empty array when legacy signed v2 storage contained only seeded rows', () => {
+    const onlySeeded = [
+      { name: 'ФейкБот1', score: 1450, maxCombo: 5, avatar: 4, seeded: true },
+      { name: 'ФейкБот2', score: 880, maxCombo: 4, avatar: 3, seeded: true },
+    ];
+    memStorage.setItem(STORAGE_KEYS.LEADERBOARD, wrapSignedPayload(onlySeeded));
+
+    expect(loadLeaderboard()).toEqual([]);
+  });
+
+  it('migrates legacy unsigned v1 storage and strips seeded entries', () => {
+    const legacyV1 = [
+      { name: 'ФейкБот1', score: 500, maxCombo: 2, avatar: 0, seeded: true },
+      { name: 'Алиса', score: 260, maxCombo: 2, avatar: 2 },
+    ];
+    memStorage.setItem(STORAGE_KEYS.LEGACY_LEADERBOARD, JSON.stringify(legacyV1));
+
+    const migrated = loadLeaderboard();
+    expect(migrated).toEqual([{ name: 'Алиса', score: 260, maxCombo: 2, avatar: 2 }]);
+  });
+
+  it('resets tampered signed leaderboard safely to empty list', () => {
+    const tampered = wrapSignedPayload([{ name: 'Игрок', score: 100, maxCombo: 1, avatar: 0 }]);
+    const parsed = JSON.parse(tampered);
+    parsed.data[0].score = 99999;
+    memStorage.setItem(STORAGE_KEYS.LEADERBOARD, JSON.stringify(parsed));
+
+    expect(loadLeaderboard()).toEqual([]);
+  });
+
+  it('upserts and ranks real players accurately starting at #1', () => {
+    let list = loadLeaderboard();
+    list = upsertPlayerScore(list, 'Алиса', 300, 2).leaderboard;
+    list = upsertPlayerScore(list, 'Мурзик', 520, 4).leaderboard;
+
+    expect(list).toHaveLength(2);
+    expect(getPlayerRank(list, 'Мурзик')).toBe(1);
+    expect(getPlayerRank(list, 'Алиса')).toBe(2);
+    expect(getLeaderboardEntry(list, 'алиса')?.score).toBe(300);
+  });
+});

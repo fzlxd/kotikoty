@@ -372,9 +372,16 @@
         </div>
       </div>
 
+      <button id="settings-update-btn" class="secondary-btn hidden" type="button">Установить обновление</button>
       <button id="settings-done-btn" class="primary-btn" type="button">Готово</button>
       <div id="app-version" class="settings-version" aria-label="Версия приложения"></div>
     </div>
+  </div>
+
+  <div id="update-toast" class="update-toast hidden" role="status" aria-live="polite">
+    <span id="update-toast-text" class="update-toast-text">Доступно обновление</span>
+    <button id="update-apply-btn" class="update-toast-btn" type="button">Обновить</button>
+    <button id="update-dismiss-btn" class="update-toast-close" type="button" aria-label="Отложить обновление" title="Обновится после партии">✕</button>
   </div>
 
   <audio id="bgm-audio" src="./assets/audio/bgm.mp3" loop preload="none"></audio>

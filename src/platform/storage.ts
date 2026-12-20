@@ -8,7 +8,6 @@ import {
   MAX_PLAUSIBLE_COMBO,
   MAX_PLAUSIBLE_SCORE,
   MAX_PLAYER_NAME_LENGTH,
-  STARTER_LEADERBOARD,
   STORAGE_KEYS,
 } from '../core/constants';
 import {
@@ -89,15 +88,27 @@ function avatarForName(name: string): number {
   return Math.abs(hash) % CAT_PALETTES.length;
 }
 
-function normalizeLeaderboardEntry(item: unknown): LeaderboardEntry | null {
-  if (!item || typeof item !== 'object') return null;
+function isLegacySeededItem(item: unknown): boolean {
+  return Boolean(item && typeof item === 'object' && (item as Record<string, unknown>).seeded === true);
+}
+
+function isRawLeaderboardItem(item: unknown): boolean {
+  if (!item || typeof item !== 'object') return false;
   const rec = item as Record<string, unknown>;
-  if (typeof rec.name !== 'string') return null;
+  if (typeof rec.name !== 'string') return false;
   const cleanName = sanitizePlayerName(rec.name);
   const rawScore = Number(rec.score);
   const rawCombo = Number(rec.maxCombo) || 0;
-  if (!cleanName) return null;
-  if (!isValidScoreNumber(Math.round(rawScore)) || !isValidComboNumber(Math.round(rawCombo))) return null;
+  if (!cleanName) return false;
+  return isValidScoreNumber(Math.round(rawScore)) && isValidComboNumber(Math.round(rawCombo));
+}
+
+function normalizeLeaderboardEntry(item: unknown): LeaderboardEntry | null {
+  if (!isRawLeaderboardItem(item) || isLegacySeededItem(item)) return null;
+  const rec = item as Record<string, unknown>;
+  const cleanName = sanitizePlayerName(rec.name);
+  const rawScore = Number(rec.score);
+  const rawCombo = Number(rec.maxCombo) || 0;
   const avatarNum = typeof rec.avatar === 'number' ? rec.avatar : NaN;
   return {
     name: cleanName,
@@ -106,13 +117,12 @@ function normalizeLeaderboardEntry(item: unknown): LeaderboardEntry | null {
     avatar: Number.isInteger(avatarNum) && avatarNum >= 0 && avatarNum < CAT_PALETTES.length
       ? avatarNum
       : avatarForName(cleanName),
-    seeded: Boolean(rec.seeded),
   };
 }
 
-function isValidLeaderboardArray(data: unknown): data is LeaderboardEntry[] {
-  if (!Array.isArray(data) || data.length === 0 || data.length > 200) return false;
-  return data.every((item) => normalizeLeaderboardEntry(item) !== null);
+function isValidStoredLeaderboardArray(data: unknown): data is unknown[] {
+  if (!Array.isArray(data) || data.length > 200) return false;
+  return data.every(isRawLeaderboardItem);
 }
 
 function sortLeaderboard(list: readonly LeaderboardEntry[]): LeaderboardEntry[] {
@@ -130,37 +140,40 @@ function saveLeaderboard(list: readonly LeaderboardEntry[]): LeaderboardEntry[] 
 export function loadLeaderboard(): LeaderboardEntry[] {
   const signedRaw = readStorageString(STORAGE_KEYS.LEADERBOARD, '');
   if (signedRaw) {
-    const check = unwrapSignedPayload<LeaderboardEntry[]>(signedRaw, isValidLeaderboardArray);
+    const check = unwrapSignedPayload<unknown[]>(signedRaw, isValidStoredLeaderboardArray);
     if (check.ok && check.data) {
-      return sortLeaderboard(
+      const hadLegacySeededField = check.data.some((item) =>
+        Boolean(item && typeof item === 'object' && 'seeded' in (item as Record<string, unknown>)),
+      );
+      const cleaned = sortLeaderboard(
         check.data.map(normalizeLeaderboardEntry).filter((item): item is LeaderboardEntry => item !== null),
       );
+      if (hadLegacySeededField) {
+        return saveLeaderboard(cleaned);
+      }
+      return cleaned;
     }
-    // Tampered or malformed signed store -> reset safely to starter rivals
-    const fresh = STARTER_LEADERBOARD.map((item) => ({ ...item }));
-    saveLeaderboard(fresh);
-    return fresh;
+    // Tampered or malformed signed store -> reset safely to empty real-only list
+    return saveLeaderboard([]);
   }
 
-  // Graceful one-time migration from unsigned v1 key
+  // Graceful one-time migration from unsigned v1 key (also strips legacy seeded rows)
   const legacyRaw = readStorageString(STORAGE_KEYS.LEGACY_LEADERBOARD, '');
   if (legacyRaw) {
     try {
       const parsed: unknown = JSON.parse(legacyRaw);
-      if (isValidLeaderboardArray(parsed)) {
+      if (isValidStoredLeaderboardArray(parsed)) {
         const migrated = parsed
           .map(normalizeLeaderboardEntry)
           .filter((item): item is LeaderboardEntry => item !== null);
         return saveLeaderboard(migrated);
       }
     } catch {
-      // Fall through to starter seed
+      // Fall through to empty list
     }
   }
 
-  const seeded = STARTER_LEADERBOARD.map((item) => ({ ...item }));
-  saveLeaderboard(seeded);
-  return seeded;
+  return saveLeaderboard([]);
 }
 
 export function loadBestScore(): number {
@@ -196,14 +209,14 @@ export function savePlayerName(name: string): string {
 export function getLeaderboardEntry(leaderboard: readonly LeaderboardEntry[], name: string): LeaderboardEntry | null {
   const key = sanitizePlayerName(name).toLowerCase();
   if (!key) return null;
-  return leaderboard.find((item) => !item.seeded && item.name.toLowerCase() === key) || null;
+  return leaderboard.find((item) => item.name.toLowerCase() === key) || null;
 }
 
 export function getPlayerRank(leaderboard: readonly LeaderboardEntry[], name: string): number | null {
   const key = sanitizePlayerName(name).toLowerCase();
   if (!key) return null;
   const sorted = sortLeaderboard(leaderboard);
-  const idx = sorted.findIndex((item) => !item.seeded && item.name.toLowerCase() === key);
+  const idx = sorted.findIndex((item) => item.name.toLowerCase() === key);
   return idx === -1 ? null : idx + 1;
 }
 
@@ -219,7 +232,7 @@ export function upsertPlayerScore(
   const safeCombo = Math.max(0, Math.min(MAX_PLAUSIBLE_COMBO, Math.round(Number(comboVal) || 0)));
   const key = clean.toLowerCase();
   const next = leaderboard.map((item) => ({ ...item }));
-  let entry = next.find((item) => !item.seeded && item.name.toLowerCase() === key);
+  let entry = next.find((item) => item.name.toLowerCase() === key);
   if (entry) {
     entry.name = clean;
     if (safeScore > entry.score) entry.score = safeScore;
@@ -230,7 +243,6 @@ export function upsertPlayerScore(
       score: safeScore,
       maxCombo: safeCombo,
       avatar: avatarForName(clean),
-      seeded: false,
     };
     next.push(entry);
   }

@@ -2,9 +2,10 @@
 
 Проект `kotikoty` построен на `TypeScript 7 + Vite 8 (base: './') + Capacitor 9`, поэтому вся сборка `dist/` напрямую переиспользуется в нативных контейнерах **iOS (WKWebView)** и **Android (WebView)** без переписывания кода игры.
 
-## Что уже подготовлено в v1.1.0
+## Что уже подготовлено в v1.2.0
 - `capacitor.config.ts` (`appId: app.kotikoty.game`, `webDir: dist`, `contentInset: 'never'`, `overlaysWebView: true`, `backgroundColor: '#f2ebff'`).
 - `src/platform/nativeBridge.ts` — единый фасад для `@capacitor/haptics` (переключатель + регулятор силы `Слабая`/`Средняя`/`Сильная` + анти-усталостный троттлинг), `@capacitor/status-bar`, `@capacitor/splash-screen` с безопасным fallback для браузера.
+- `src/platform/updater.ts` — готовый интерфейс `OtaAdapter` (`notifyAppReady`, `checkForUpdate`, `applyPendingUpdate`) и проверка совместимости `minNativeVersion` (браузерный SW автоматически отключается внутри Capacitor).
 - `public/icons/` (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) и `public/manifest.webmanifest`.
 - `safe-area-inset-*`, блокировка rubber-band скролла/выделения/touch-callout, адаптация под iPhone SE, iPhone 15/16, iPhone Pro Max, iPad и landscape.
 - Чистая модульная граница: `src/core/` полностью не зависит от DOM и платформы.
@@ -44,5 +45,9 @@
 ## Рекомендации для будущих релизов
 - **Глобальный онлайн-лидерборд и облачные сейвы:** вынести `storage.ts` за интерфейс репозитория и подключить серверный API (например, Supabase/Firebase/Vercel Functions) с серверной валидацией очков и Game Center / Play Games Services.
 - **Оплата и реклама (если понадобятся):** использовать только нативные SDK-плагины сторов (например, RevenueCat / официальный AdMob Capacitor plugin), никогда не использовать веб-чекаут для цифровых товаров.
-- **OTA-обновления (по желанию):** можно подключить Capgo или аналогичный сервис live-updates для быстрой доставки балансных правок и ассетов.
+- **Бесшовные OTA-обновления (рекомендуемая схема):** подключить `@capgo/capacitor-updater` (или Capawesome Live Update) через готовый интерфейс `OtaAdapter` в `src/platform/updater.ts`:
+  1. При старте обязательно вызывать `notifyAppReady()` — если новый бандл упадёт при запуске, плагин автоматически откатит игру на предыдущую рабочую версию.
+  2. Новые веб-бандлы (`dist/`) скачиваются тихо в фоне и применяются **только** по нажатию плашки «Обновить» или между партиями (`Играть снова` / `Новая игра`).
+  3. Сверять `version.json → minNativeVersion` с версией бинарника: JS/CSS/баланс/ассеты обновляются по OTA, а любые изменения нативных Capacitor-плагинов идут через App Store Phased Release и Google Play Staged Rollout.
+  4. Соблюдать **Apple App Store Review Guideline 2.5.2** и правила Google Play: OTA меняет только HTML/JS/CSS-слой без изменения основного назначения приложения и без обхода биллинга сторов.
 - **Звук в iOS:** перед выпуском протестировать на физическом iPhone переключатель бесшумного режима (Silent Switch) и возврат из фона (`visibilitychange` / `App.addListener('appStateChange')`).

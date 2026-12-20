@@ -4,7 +4,7 @@ import { sanitizePlayerName } from '../src/platform/storage';
 
 describe('integrity & sanitization', () => {
   it('round-trips valid signed payloads and rejects tampered ones', () => {
-    const payload = [{ name: 'Луна', score: 1450, maxCombo: 5 }];
+    const payload = [{ name: 'Игрок', score: 1450, maxCombo: 5 }];
     const wrapped = wrapSignedPayload(payload);
     const ok = unwrapSignedPayload(wrapped);
     expect(ok.ok).toBe(true);

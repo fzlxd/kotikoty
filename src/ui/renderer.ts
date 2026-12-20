@@ -56,14 +56,22 @@ export function renderLeaderboardList(
 ): void {
   if (!listEl) return;
   listEl.replaceChildren();
+  if (leaderboard.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'lb-empty';
+    empty.textContent = 'Пока нет записей — сыграй первую партию!';
+    listEl.appendChild(empty);
+    return;
+  }
+
   const activeKey = sanitizePlayerName(activePlayerName).toLowerCase();
   const top = leaderboard.slice(0, 10);
   const activeIdx = activeKey
-    ? leaderboard.findIndex((item) => !item.seeded && item.name.toLowerCase() === activeKey)
+    ? leaderboard.findIndex((item) => item.name.toLowerCase() === activeKey)
     : -1;
 
   const buildRow = (entry: LeaderboardEntry, rankNum: number): HTMLLIElement => {
-    const isMe = !entry.seeded && Boolean(activeKey) && entry.name.toLowerCase() === activeKey;
+    const isMe = Boolean(activeKey) && entry.name.toLowerCase() === activeKey;
     const li = document.createElement('li');
     li.className = isMe ? 'lb-row is-me' : 'lb-row';
 

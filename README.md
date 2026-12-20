@@ -2,7 +2,7 @@
 
 Уютный пазл `8×8` в стиле Block Blast с пастельными 3D-котиками, комбо-баннерами, прозрачными мыльными пузыриками, выровненным звуком и локальной таблицей лидеров.
 
-- **Версия:** `v1.1.1` (единый стандарт [SemVer](docs/VERSIONING.md))
+- **Версия:** `v1.2.0` (единый стандарт [SemVer](docs/VERSIONING.md))
 - **Живая версия:** [https://kotikoty.vercel.app](https://kotikoty.vercel.app)
 - **Релизы:** [GitHub Releases](https://github.com/fzlxd/kotikoty/releases)
 
@@ -10,10 +10,12 @@
 - Поле `8×8`, 37 невращающихся фигур, адаптивный баланс и спасение на плотных досках (`src/core/balance.ts`).
 - Глянцевый диагональный блеск на **только** очищаемых плитках, схождение от краёв к центру с прозрачными мыльными пузыриками и всплывающими очками `+N` в центре фигуры.
 - Большие верхние баннеры (`Круто!`, `Мурр-классно!`, `Мяутильно!`, `Пушисто круто!`, `Мяувосхитительно!`, `Котолегенда!`, `Идеальная очистка!`, `Новый рекорд!`).
+- **Только настоящие игроки в рейтинге:** локальная «Таблица лидеров» не содержит фейковых/тестовых записей — при пустом списке показывается аккуратная заглушка, а старые тестовые строки из прошлых версий удаляются автоматически при загрузке.
+- **Бесшовные обновления (Web/PWA + основа для Mobile OTA):** новая версия скачивается в фоне через build-generated `sw.js` + `version.json`, **не прерывает** текущую партию и применяется только по нажатию на плашку «Обновить», из «Настроек» или автоматически при старте следующей партии (`Играть снова` / `Новая игра`). Для Capacitor 9 заложен `OtaAdapter` с проверкой `minNativeVersion`.
 - **Выровненный звук:** единая перцептивная кривая громкости `pow(v, 1.5)` для музыки и всех SFX (`0% = тишина`, `1% = -60 dB`, `50% = -9.03 dB`, `100% = 0 dB`) + DSP-нормализация `place.wav` и шина с `DynamicsCompressorNode`.
 - **Вибрация (Haptics) с настройками:** переключатель вкл/выкл и регулятор силы (`Слабая` / `Средняя` / `Сильная`) — маппинг на iOS Taptic Engine (`@capacitor/haptics` `ImpactStyle`/`NotificationType`/`selectionChanged`), масштабирование паттернов `navigator.vibrate` на Android/Web и безопасный no-op на iOS Safari/desktop.
 - **PWA и готовность к App Store / Google Play:** `manifest.webmanifest`, иконки `192/512` и `apple-touch-icon`, `safe-area-inset-*` под Dynamic Island / home indicator, адаптация под iPhone SE, iPhone 15/16, iPhone Pro Max, iPad, landscape и desktop, а также мост **Capacitor 9** (`@capacitor/haptics`, `@capacitor/status-bar`, `@capacitor/splash-screen`).
-- Безопасность: строгий `Content-Security-Policy` (`manifest-src 'self'`, `upgrade-insecure-requests`), `COOP`/`CORP`, расширенная `Permissions-Policy`, нулевой `innerHTML`, санитизация имён, подписанный конверт `localStorage` и авторитетный `runLedger`.
+- **Безопасность и CI:** строгий `Content-Security-Policy` (`worker-src 'self'`, `manifest-src 'self'`, `upgrade-insecure-requests`), `COOP`/`CORP`, расширенная `Permissions-Policy`, нулевой `innerHTML`, санитизация имён, подписанный конверт `localStorage`, авторитетный `runLedger` и GitHub Actions CI-проверка (`.github/workflows/ci.yml`).
 
 ## Почему такой стек
 - **TypeScript 7 (`strict`)** — ловит ошибки логики и типов до сборки, упрощает рефакторинг и развитие игры.
@@ -37,10 +39,11 @@ npm run cap:sync     # сборка + синхронизация с Capacitor (�
 - `public/` — статические ресурсы (`assets/audio`, `assets/images/cats`, `icons`, `manifest.webmanifest`).
 - `src/types/` — общие TypeScript-типы.
 - `src/core/` — чистая игровая логика (`constants`, `rules`, `balance`, `integrity`).
-- `src/platform/` — платформенный слой (`storage`, `nativeBridge`).
+- `src/platform/` — платформенный слой (`storage`, `nativeBridge`, `updater`).
 - `src/engine/` — аудио, частицы/мыльные пузырики и загрузчик (`audio`, `fx`, `preloader`).
 - `src/ui/` — чистый DOM-рендерер (`renderer`).
 - `src/styles/` — модульные стили, токены, анимации и responsive-адаптация под Apple/Android/Desktop.
-- `tests/` — Vitest unit-тесты.
+- `tests/` — Vitest unit-тесты (`rules`, `balance`, `integrity`, `storage`, `updater`, `audio`, `haptics`).
+- `.github/workflows/ci.yml` — CI-проверка типов, тестов, сборки и чистоты продакшена.
 - `AGENTS.md` — компактный стандарт инструкций для ИИ-агентов (AAIF).
 - `docs/` — подробная документация: [README](docs/README.md), [GAME_DESIGN](docs/GAME_DESIGN.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [SECURITY](docs/SECURITY.md), [VERSIONING](docs/VERSIONING.md), [MOBILE_ROADMAP](docs/MOBILE_ROADMAP.md), [CHANGELOG](docs/CHANGELOG.md).
