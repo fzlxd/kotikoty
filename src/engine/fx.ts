@@ -225,7 +225,11 @@ export function createFxManager({
       } else {
         const half = p.size / 2;
         fxCtx.beginPath();
-        fxCtx.roundRect(-half, -half, p.size, p.size, 2.5);
+        if (typeof fxCtx.roundRect === 'function') {
+          fxCtx.roundRect(-half, -half, p.size, p.size, 2.5);
+        } else {
+          fxCtx.rect(-half, -half, p.size, p.size);
+        }
         fxCtx.fill();
       }
       fxCtx.restore();

@@ -14,7 +14,7 @@
   --accent-lav: #9472f7;
   --accent-sky: #4db3fa;
   --shadow-soft: 0 10px 24px rgba(96, 78, 178, 0.14);
-  --board-size: min(88vw, 52dvh, 444px);
+  --board-size: min(88vw, 52vh, 444px);
   --board-gap: 6px;
   --board-pad: 13px;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -23,9 +23,20 @@
   --safe-right: env(safe-area-inset-right, 0px);
 }
 
+@supports (height: 100dvh) {
+  :root {
+    --board-size: min(88vw, 52dvh, 444px);
+  }
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input {
+  font-family: inherit;
 }
 
 html,

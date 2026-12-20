@@ -1,5 +1,12 @@
 # История изменений (CHANGELOG)
 
+## `1.4.2` — Полный сброс пользователей и кроссбраузерный полиш UI/ассетов
+- **Было (`1.4.1`):** у части пользователей могли оставаться старые локальные профили/рекорды/токены; градиентные заголовки баннеров (`banner-tier-3`, `mega`, `record`) отображались сплошным фиолетовым цветом вместо градиента; отсутствовали `vh`-фолбеки перед `dvh`, `-webkit-text-fill-color`, `-webkit-clip-path`, `@supports (paint-order: stroke fill)` для логотипа, `font-family: inherit` на кнопках/инпутах, `::-moz-range-track` для Firefox, `font-size: 16px` на поле имени (автозум iOS Safari) и guard для `CanvasRenderingContext2D.roundRect`; в `manifest.webmanifest` `"any maskable"` был объединён.
+- **Стало:**
+  - **Полный сброс игроков (`USER_RESET_EPOCH = '2026-12-20-1'`):** очищена база **Upstash Redis** (`kotikoty:lb:zset`, `kotikoty:lb:profiles`) и добавлен одноразовый `applyUserResetEpochIfNeeded()` в `src/platform/storage.ts`, который при первом запуске очищает старые имя, аватарку, `playerId`/`playerToken`, рекорды и локальные таблицы лидеров (сохраняя настройки звука и вибрации).
+  - **Кроссбраузерность и все устройства:** исправлены градиентные баннеры и логотип, добавлены `vh`-фолбеки перед `dvh` во всех стилях и медиа-запросах, `-webkit-text-fill-color: transparent`, `-webkit-clip-path`, `-webkit-overflow-scrolling: touch`, `font-family: inherit` для `button, input`, `font-size: 16px` на `#player-name-input`, `transform` вместо standalone `scale` на `.toy-switch`, стандартный `font-weight: 800`, `::-moz-range-track` для Firefox, fallback `rect()` при отсутствии `roundRect()` в `fx.ts` и раздельные записи `"any"` / `"maskable"` в `public/manifest.webmanifest`.
+  - **Тесты:** добавлен unit-тест `applyUserResetEpochIfNeeded()` в `tests/storage.test.ts` (**9 файлов, 41 тест Vitest**).
+
 ## `1.4.1` — Исправление ESM-импортов в Vercel Function `/api/leaderboard`
 - **Было (`1.4.0`):** при `"type": "module"` в `package.json` серверная функция `api/leaderboard.ts` и хелпер `api/_leaderboardLogic.ts` использовали относительные импорты без расширения `.js`, из-за чего в Node.js ESM на Vercel запрос `/api/leaderboard` возвращал `500 ERR_MODULE_NOT_FOUND`.
 - **Стало:** в `api/leaderboard.ts` (`./_leaderboardLogic.js`) и `api/_leaderboardLogic.ts` (`../src/core/profanity.js`) добавлены явные `.js`-расширения для совместимости с нативным Node.js ESM на Vercel.

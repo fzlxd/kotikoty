@@ -3,14 +3,22 @@ import * as constants from '../src/core/constants';
 import { STORAGE_KEYS } from '../src/core/constants';
 import { wrapSignedPayload } from '../src/core/integrity';
 import {
+  applyUserResetEpochIfNeeded,
   getLeaderboardEntry,
   getOrCreatePlayerCredentials,
   getPlayerRank,
+  loadAudioSettings,
+  loadBestScore,
+  loadHapticsEnabled,
   loadLeaderboard,
   loadPlayerAvatar,
   loadPlayerName,
+  saveBestScore,
+  saveHapticsEnabled,
+  saveMusicVolume,
   savePlayerAvatar,
   savePlayerName,
+  saveSfxVolume,
   upsertPlayerScore,
 } from '../src/platform/storage';
 
@@ -146,5 +154,42 @@ describe('real-only leaderboard storage & legacy migration', () => {
     expect(loadPlayerName()).toBe('');
     savePlayerName('Классика');
     expect(loadPlayerName()).toBe('Классика');
+  });
+
+  it('applies one-time user reset epoch without wiping audio/haptics or post-reset data', () => {
+    savePlayerName('СтарыйКот');
+    savePlayerAvatar(2);
+    saveBestScore(999);
+    const oldCreds = getOrCreatePlayerCredentials();
+    upsertPlayerScore(loadLeaderboard(), 'СтарыйКот', 999, 4, 2);
+    memStorage.setItem(STORAGE_KEYS.LEGACY_BEST, '777');
+    memStorage.setItem(STORAGE_KEYS.LEGACY_LEADERBOARD, JSON.stringify([{ name: 'Old', score: 100, maxCombo: 1 }]));
+    saveMusicVolume(0.4);
+    saveSfxVolume(0.3);
+    saveHapticsEnabled(false);
+
+    expect(applyUserResetEpochIfNeeded('2026-12-20-1')).toBe(true);
+    expect(memStorage.getItem(STORAGE_KEYS.RESET_EPOCH)).toBe('2026-12-20-1');
+    expect(loadPlayerName()).toBe('');
+    expect(memStorage.getItem(STORAGE_KEYS.PLAYER_AVATAR)).toBeNull();
+    expect(memStorage.getItem(STORAGE_KEYS.PLAYER_ID)).toBeNull();
+    expect(memStorage.getItem(STORAGE_KEYS.PLAYER_TOKEN)).toBeNull();
+    expect(loadBestScore()).toBe(0);
+    expect(memStorage.getItem(STORAGE_KEYS.LEGACY_BEST)).toBeNull();
+    expect(memStorage.getItem(STORAGE_KEYS.LEGACY_LEADERBOARD)).toBeNull();
+    expect(loadLeaderboard()).toEqual([]);
+    expect(loadAudioSettings()).toEqual({ musicVol: 0.4, sfxVol: 0.3 });
+    expect(loadHapticsEnabled()).toBe(false);
+
+    savePlayerName('НовыйКот');
+    saveBestScore(120);
+    const newCreds = getOrCreatePlayerCredentials();
+    expect(newCreds.playerId).not.toBe(oldCreds.playerId);
+
+    // Repeating with same epoch must NOT wipe newly created data
+    expect(applyUserResetEpochIfNeeded('2026-12-20-1')).toBe(false);
+    expect(loadPlayerName()).toBe('НовыйКот');
+    expect(loadBestScore()).toBe(120);
+    expect(getOrCreatePlayerCredentials()).toEqual(newCreds);
   });
 });

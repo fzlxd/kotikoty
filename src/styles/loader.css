@@ -95,6 +95,7 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 6px 16px rgba(108, 92, 198, 0.16));
 }
 

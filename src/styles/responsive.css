@@ -1,9 +1,14 @@
 /* iPad & Tablets */
 @media (min-width: 700px) and (min-height: 900px) {
   :root {
-    --board-size: min(72vw, 56dvh, 520px);
+    --board-size: min(72vw, 56vh, 520px);
     --board-gap: 7px;
     --board-pad: 16px;
+  }
+  @supports (height: 100dvh) {
+    :root {
+      --board-size: min(72vw, 56dvh, 520px);
+    }
   }
   .app-shell {
     max-width: 580px;
@@ -16,6 +21,7 @@
     padding: 9px 12px;
   }
   .tray {
+    height: clamp(124px, 16vh, 150px);
     height: clamp(124px, 16dvh, 150px);
     padding: 12px;
   }
@@ -40,9 +46,14 @@
 /* Small iPhones (e.g., iPhone SE 375x667) */
 @media (max-height: 680px) {
   :root {
-    --board-size: min(86vw, 49dvh, 390px);
+    --board-size: min(86vw, 49vh, 390px);
     --board-gap: 4px;
     --board-pad: 10px;
+  }
+  @supports (height: 100dvh) {
+    :root {
+      --board-size: min(86vw, 49dvh, 390px);
+    }
   }
   .app-shell {
     gap: 7px;
@@ -158,9 +169,14 @@
 /* Compact mobile landscape — side-by-side 2-column native layout */
 @media (max-height: 520px) and (orientation: landscape) {
   :root {
-    --board-size: min(44vw, 76dvh, 290px);
+    --board-size: min(44vw, 76vh, 290px);
     --board-gap: 4px;
     --board-pad: 9px;
+  }
+  @supports (height: 100dvh) {
+    :root {
+      --board-size: min(44vw, 76dvh, 290px);
+    }
   }
   .app-shell {
     max-width: min(100%, 720px);

@@ -17,8 +17,10 @@
 
 .modal-card {
   width: min(100%, 342px);
+  max-height: calc(100vh - 28px - var(--safe-top) - var(--safe-bottom));
   max-height: calc(100dvh - 28px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 24px 20px 20px;
   border-radius: 28px;
   background: linear-gradient(180deg, #ffffff 0%, #f1edff 100%);
@@ -184,7 +186,7 @@
   background: linear-gradient(180deg, #ffffff 0%, #eee9ff 100%);
   color: #5b3ec2;
   font-size: 15px;
-  font-weight: 850;
+  font-weight: 800;
   cursor: pointer;
   box-shadow: 0 4px 0 #c9c3f0, 0 8px 14px rgba(108, 92, 184, 0.14), inset 0 2px 0 rgba(255, 255, 255, 0.92);
   transition: transform 0.12s ease, filter 0.12s ease;
@@ -297,7 +299,7 @@
   border: 1.5px solid rgba(154, 130, 238, 0.38);
   background: rgba(255, 255, 255, 0.92);
   color: var(--ink);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   outline: none;
   box-shadow: inset 0 2px 5px rgba(108, 92, 184, 0.08);
@@ -407,7 +409,7 @@
 
 .player-banner-name {
   font-size: 14px;
-  font-weight: 850;
+  font-weight: 800;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -450,8 +452,10 @@
   margin: 0;
   padding: 2px;
   width: 100%;
+  max-height: min(50vh, 384px);
   max-height: min(50dvh, 384px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -597,8 +601,10 @@
   gap: 12px;
   padding: 20px 20px 18px;
   text-align: left;
+  max-height: calc(100vh - 36px - var(--safe-top) - var(--safe-bottom));
   max-height: calc(100dvh - 36px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .settings-top {
@@ -709,7 +715,11 @@
 }
 
 .toy-switch:active .toy-switch-thumb {
-  scale: 0.92;
+  transform: translate3d(0, 0, 0) scale(0.92);
+}
+
+.toy-switch.is-on:active .toy-switch-thumb {
+  transform: translate3d(25px, 0, 0) scale(0.92);
 }
 
 .setting-label-row {
@@ -809,6 +819,13 @@
   cursor: grab;
 }
 
+.volume-slider::-moz-range-track {
+  background: transparent;
+  border: none;
+  height: 8px;
+  border-radius: 999px;
+}
+
 .settings-version {
   font-size: 11px;
   font-weight: 700;
@@ -867,7 +884,7 @@
   border: none;
   border-radius: 999px;
   font-size: 12px;
-  font-weight: 850;
+  font-weight: 800;
   color: #ffffff;
   background: linear-gradient(125deg, #9370f6 0%, #4daef8 100%);
   box-shadow: 0 4px 12px rgba(108, 100, 232, 0.3);

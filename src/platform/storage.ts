@@ -8,6 +8,7 @@ import {
   MAX_PLAUSIBLE_SCORE,
   MAX_PLAYER_NAME_LENGTH,
   STORAGE_KEYS,
+  USER_RESET_EPOCH,
 } from '../core/constants';
 import {
   isValidComboNumber,
@@ -36,6 +37,36 @@ function writeStorageString(key: string, value: string | number): void {
   } catch {
     // Ignore storage errors (private mode, quota)
   }
+}
+
+function removeStorageKey(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors (private mode, quota)
+  }
+}
+
+// One-time full wipe of player profiles, credentials, scores, and leaderboards when USER_RESET_EPOCH advances
+export function applyUserResetEpochIfNeeded(epoch = USER_RESET_EPOCH): boolean {
+  if (readStorageString(STORAGE_KEYS.RESET_EPOCH, '') === epoch) {
+    return false;
+  }
+  const keysToClear = [
+    STORAGE_KEYS.PLAYER_NAME,
+    STORAGE_KEYS.PLAYER_AVATAR,
+    STORAGE_KEYS.PLAYER_ID,
+    STORAGE_KEYS.PLAYER_TOKEN,
+    STORAGE_KEYS.BEST,
+    STORAGE_KEYS.LEGACY_BEST,
+    STORAGE_KEYS.LEADERBOARD,
+    STORAGE_KEYS.LEGACY_LEADERBOARD,
+  ];
+  for (const key of keysToClear) {
+    removeStorageKey(key);
+  }
+  writeStorageString(STORAGE_KEYS.RESET_EPOCH, epoch);
+  return true;
 }
 
 function readStorageNumber(key: string, fallback: number): number {

@@ -2,6 +2,7 @@
 .tray {
   width: 100%;
   max-width: calc(var(--board-size) + var(--board-pad) * 2);
+  height: clamp(108px, 16.5vh, 136px);
   height: clamp(108px, 16.5dvh, 136px);
   padding: 10px;
   border-radius: 24px;

@@ -13,6 +13,7 @@ export const DEFAULT_SFX_VOL = 0.55;
 export const DEFAULT_HAPTICS_ENABLED = true;
 
 export const PUBLIC_API_ORIGIN = 'https://kotikoty.vercel.app';
+export const USER_RESET_EPOCH = '2026-12-20-1';
 
 export const STORAGE_KEYS = Object.freeze({
   BEST: 'kotikoty_best_v2',
@@ -21,6 +22,7 @@ export const STORAGE_KEYS = Object.freeze({
   PLAYER_AVATAR: 'kotikoty_player_avatar_v1',
   PLAYER_ID: 'kotikoty_player_id_v1',
   PLAYER_TOKEN: 'kotikoty_player_token_v1',
+  RESET_EPOCH: 'kotikoty_reset_epoch_v1',
   LEADERBOARD: 'kotikoty_leaderboard_v2',
   LEGACY_LEADERBOARD: 'kotikoty_leaderboard_v1',
   MUSIC_VOL: 'kotikoty_music_vol_v1',

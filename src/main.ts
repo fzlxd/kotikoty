@@ -29,6 +29,7 @@ import { generateBalancedTray } from './core/balance';
 import { createRunLedger } from './core/integrity';
 import { containsProfanity } from './core/profanity';
 import {
+  applyUserResetEpochIfNeeded,
   clamp01,
   getLeaderboardEntry,
   getOrCreatePlayerCredentials,
@@ -236,6 +237,7 @@ const fx = createFxManager({
   isDragging: () => Boolean(dragState),
 });
 
+applyUserResetEpochIfNeeded();
 const playerCreds = getOrCreatePlayerCredentials();
 let globalSnapshot: GlobalLeaderboardResponse | null = null;
 let lastGlobalSubmitAt = 0;
