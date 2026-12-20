@@ -40,9 +40,26 @@ describe('integrity & sanitization', () => {
     expect(ledger.getStats().totalScore).toBe(0);
   });
 
-  it('strips XSS, control, and zero-width spoofing chars from player names', () => {
+  it('handles XSS, whitespace, control, bidi, and zero-width spoofing inputs', () => {
+    expect(sanitizePlayerName('')).toBe('');
+    expect(sanitizePlayerName('   \t\n  ')).toBe('');
+    expect(sanitizePlayerName('Я')).toBe('Я');
     expect(sanitizePlayerName('<img src=x onerror=alert(1)>Мур')).toBe('img src=x onerror=');
     expect(sanitizePlayerName('  Мур\u200bзик\n\t  ')).toBe('Мурзик');
     expect(sanitizePlayerName('Кот\u202eотик')).toBe('Кототик');
+    expect(sanitizePlayerName("'; DROP TABLE users;--")).toBe('; DROP TABLE users');
+  });
+
+  it('preserves emojis/ZWJ clusters without splitting surrogate pairs and strips Zalgo/lone surrogates', () => {
+    const manyCats = '🐱'.repeat(25);
+    const cleanedCats = sanitizePlayerName(manyCats);
+    expect(Array.from(cleanedCats)).toHaveLength(18);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(cleanedCats)).toBe(false);
+
+    expect(sanitizePlayerName('🐈‍⬛Мур123!')).toBe('🐈‍⬛Мур123!');
+    expect(sanitizePlayerName('К\u0300\u0301\u0302\u0303от')).toBe('Кот');
+    expect(sanitizePlayerName('Кот\uD83Dик')).toBe('Котик');
+    expect(sanitizePlayerName('А'.repeat(40))).toHaveLength(18);
+    expect(sanitizePlayerName('⌬★∞12345')).toBe('⌬★∞12345');
   });
 });

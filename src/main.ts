@@ -240,6 +240,7 @@ let previewCells: GridCoord[] = [];
 let previewClearCells: GridCoord[] = [];
 let lastPreviewKey = '';
 let lastPreviewHadClears = false;
+let cachedBoardMetrics: BoardMetrics | null = null;
 let clearTimer: number | null = null;
 let clearSubTimers: number[] = [];
 let gameOverTimer: number | null = null;
@@ -322,14 +323,15 @@ function applyHapticsSettings(enabled: boolean, intensity: number, persist = tru
 }
 
 // Geometry helpers
-function getBoardMetrics(): BoardMetrics {
+function getBoardMetrics(forceFresh = false): BoardMetrics {
+  if (!forceFresh && cachedBoardMetrics) return cachedBoardMetrics;
   const first = cellEls[0][0].getBoundingClientRect();
   const last = cellEls[GRID_SIZE - 1][GRID_SIZE - 1].getBoundingClientRect();
   const cellW = first.width;
   const cellH = first.height;
   const stepX = (last.left - first.left) / (GRID_SIZE - 1);
   const stepY = (last.top - first.top) / (GRID_SIZE - 1);
-  return {
+  cachedBoardMetrics = {
     originX: first.left,
     originY: first.top,
     cellW,
@@ -340,6 +342,7 @@ function getBoardMetrics(): BoardMetrics {
     gapY: Math.max(0, stepY - cellH),
     boardRect: boardEl.getBoundingClientRect(),
   };
+  return cachedBoardMetrics;
 }
 
 // Rendering helpers
@@ -868,6 +871,7 @@ function resetGame(): void {
   renderBoard();
   renderTray();
   updateHud(true);
+  cachedBoardMetrics = null;
 }
 
 // Drag-and-Drop (1:1 board scale) + Click-to-Select fallback
@@ -1173,8 +1177,13 @@ function submitPlayerName(): void {
   nameModalReturnTo = null;
 }
 
+function isMandatoryOnboardingOpen(): boolean {
+  return Boolean(nameModal && !nameModal.classList.contains('hidden') && nameModalMode === 'onboard');
+}
+
 function openLeaderboard(returnTo: ModalReturnTarget = null): void {
-  if (!leaderboardModal) return;
+  if (!leaderboardModal || isMandatoryOnboardingOpen()) return;
+  settingsModal.classList.add('hidden');
   cancelDrag();
   selectedSlot = null;
   clearPreview();
@@ -1202,6 +1211,9 @@ function closeLeaderboard(): void {
 }
 
 function openSettings(): void {
+  if (isMandatoryOnboardingOpen()) return;
+  if (leaderboardModal) leaderboardModal.classList.add('hidden');
+  leaderboardReturnTo = null;
   cancelDrag();
   selectedSlot = null;
   clearPreview();
@@ -1214,13 +1226,17 @@ function closeSettings(): void {
   settingsModal.classList.add('hidden');
 }
 
-// Event Listeners
-window.addEventListener('resize', () => {
+function handleViewportChange(): void {
+  cachedBoardMetrics = null;
   cancelDrag();
   clearPreview();
   fx.resize();
   renderTray();
-});
+}
+
+// Event Listeners
+window.addEventListener('resize', handleViewportChange);
+window.addEventListener('orientationchange', handleViewportChange);
 
 window.addEventListener('blur', () => {
   cancelDrag();
@@ -1399,7 +1415,13 @@ if (hapticsToggleBtn) {
   });
 }
 
-restartBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticUiTap(); resetGame(); });
+restartBtn.addEventListener('click', () => {
+  if (isMandatoryOnboardingOpen()) return;
+  audio.ensureAudio();
+  audio.sfx.uiClick();
+  nativeBridge.hapticUiTap();
+  resetGame();
+});
 playAgainBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticUiTap(); resetGame(); });
 
 // Initialize

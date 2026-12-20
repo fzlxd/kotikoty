@@ -98,21 +98,33 @@ export function createFxManager({
   let lastBubbleTime = 0;
 
   const pointerTrails = new Map<number, PointerTrailState>();
+  const isLowPower = (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 4) <= 4)
+    || Boolean(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches);
+  const bubbleBudget = isLowPower ? Math.min(MAX_BUBBLES, 95) : MAX_BUBBLES;
+
+  let boardW = 1;
+  let boardH = 1;
+  let bubbleW = 1;
+  let bubbleH = 1;
 
   function resize(): void {
     const bRect = boardEl.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    fxCanvas.width = Math.max(1, Math.round(bRect.width * dpr));
-    fxCanvas.height = Math.max(1, Math.round(bRect.height * dpr));
-    fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const rawDpr = window.devicePixelRatio || 1;
+    const fxDpr = Math.min(rawDpr, 2);
+    const bubbleDpr = isLowPower ? Math.min(rawDpr, 1.5) : Math.min(rawDpr, 2);
+    boardW = Math.max(1, bRect.width);
+    boardH = Math.max(1, bRect.height);
+    fxCanvas.width = Math.max(1, Math.round(boardW * fxDpr));
+    fxCanvas.height = Math.max(1, Math.round(boardH * fxDpr));
+    fxCtx.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
 
     if (bubbleCanvas && bubbleCtx) {
       const vRect = bubbleCanvas.getBoundingClientRect();
-      const w = Math.max(1, vRect.width || window.innerWidth);
-      const h = Math.max(1, vRect.height || window.innerHeight);
-      bubbleCanvas.width = Math.max(1, Math.round(w * dpr));
-      bubbleCanvas.height = Math.max(1, Math.round(h * dpr));
-      bubbleCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      bubbleW = Math.max(1, vRect.width || window.innerWidth);
+      bubbleH = Math.max(1, vRect.height || window.innerHeight);
+      bubbleCanvas.width = Math.max(1, Math.round(bubbleW * bubbleDpr));
+      bubbleCanvas.height = Math.max(1, Math.round(bubbleH * bubbleDpr));
+      bubbleCtx.setTransform(bubbleDpr, 0, 0, bubbleDpr, 0, 0);
     }
   }
 
@@ -133,8 +145,7 @@ export function createFxManager({
   function stepParticles(now: number): void {
     const dt = Math.min(0.05, Math.max(0, (now - lastParticleTime) / 1000));
     lastParticleTime = now;
-    const rect = boardEl.getBoundingClientRect();
-    fxCtx.clearRect(0, 0, rect.width, rect.height);
+    fxCtx.clearRect(0, 0, boardW, boardH);
 
     particles = particles.filter((p) => p.life < p.maxLife);
     for (const p of particles) {
@@ -165,7 +176,7 @@ export function createFxManager({
       particleRafId = requestAnimationFrame(stepParticles);
     } else {
       particleRafId = null;
-      fxCtx.clearRect(0, 0, rect.width, rect.height);
+      fxCtx.clearRect(0, 0, boardW, boardH);
     }
   }
 
@@ -237,16 +248,9 @@ export function createFxManager({
     ctx.scale(1 + wob, 1 - wob);
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
 
-    const bodyGrad = ctx.createRadialGradient(-rad * 0.25, -rad * 0.28, rad * 0.06, 0, 0, rad);
-    bodyGrad.addColorStop(0, 'rgba(255, 255, 255, 0.01)');
-    bodyGrad.addColorStop(0.58, 'rgba(255, 255, 255, 0.03)');
-    bodyGrad.addColorStop(0.82, 'rgba(182, 224, 255, 0.14)');
-    bodyGrad.addColorStop(0.95, 'rgba(255, 255, 255, 0.42)');
-    bodyGrad.addColorStop(1, 'rgba(206, 182, 255, 0.22)');
-
     ctx.beginPath();
     ctx.arc(0, 0, rad, 0, Math.PI * 2);
-    ctx.fillStyle = bodyGrad;
+    ctx.fillStyle = 'rgba(210, 236, 255, 0.09)';
     ctx.fill();
 
     const cx = Math.cos(b.hueAngle) * rad;
@@ -295,10 +299,7 @@ export function createFxManager({
     }
     const dt = Math.min(0.05, Math.max(0, (now - lastBubbleTime) / 1000));
     lastBubbleTime = now;
-    const rect = bubbleCanvas.getBoundingClientRect();
-    const w = rect.width || window.innerWidth;
-    const h = rect.height || window.innerHeight;
-    bubbleCtx.clearRect(0, 0, w, h);
+    bubbleCtx.clearRect(0, 0, bubbleW, bubbleH);
 
     const aliveRings: CenterRing[] = [];
     for (let i = 0; i < centerRings.length; i++) {
@@ -345,7 +346,7 @@ export function createFxManager({
       bubbleRafId = requestAnimationFrame(stepBubbles);
     } else {
       bubbleRafId = null;
-      bubbleCtx.clearRect(0, 0, w, h);
+      bubbleCtx.clearRect(0, 0, bubbleW, bubbleH);
     }
   }
 
@@ -396,8 +397,8 @@ export function createFxManager({
       });
     }
 
-    if (bubbles.length > MAX_BUBBLES) {
-      bubbles.splice(0, bubbles.length - MAX_BUBBLES);
+    if (bubbles.length > bubbleBudget) {
+      bubbles.splice(0, bubbles.length - bubbleBudget);
     }
     ensureBubbleLoop();
   }
@@ -415,8 +416,7 @@ export function createFxManager({
       cancelAnimationFrame(particleRafId);
       particleRafId = null;
     }
-    const rect = boardEl.getBoundingClientRect();
-    fxCtx.clearRect(0, 0, rect.width, rect.height);
+    fxCtx.clearRect(0, 0, boardW, boardH);
   }
 
   function clearTrails(): void {
