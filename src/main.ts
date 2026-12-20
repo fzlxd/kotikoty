@@ -150,11 +150,8 @@ const loaderFillRight = document.getElementById('loader-fill-right');
 const loaderStatusEl = document.getElementById('loader-status');
 const loaderPctEl = document.getElementById('loader-pct');
 const settingsUpdateBtn = document.getElementById('settings-update-btn');
+const settingsUpdateDotEl = document.getElementById('settings-update-dot');
 const appVersionEl = document.getElementById('app-version');
-const updateToastEl = document.getElementById('update-toast');
-const updateToastTextEl = document.getElementById('update-toast-text');
-const updateApplyBtn = document.getElementById('update-apply-btn');
-const updateDismissBtn = document.getElementById('update-dismiss-btn');
 
 if (appVersionEl) {
   appVersionEl.textContent = `kotikoty v${__APP_VERSION__}`;
@@ -189,22 +186,26 @@ let hapticsEnabled = loadHapticsEnabled();
 const nativeBridge = createNativeBridge({
   getHapticsEnabled: () => hapticsEnabled,
 });
-let updateToastDismissed = false;
+const canAutoApplyUpdate = (): boolean => {
+  if (dragState || isAnimating || isGameOver) return false;
+  if (score !== 0) return false;
+  if (nameModal && !nameModal.classList.contains('hidden')) return false;
+  return !grid.some((row) => row.some((cell) => cell !== null));
+};
 const appUpdater = createAppUpdater({
   currentVersion: __APP_VERSION__,
   isNative: Capacitor.isNativePlatform(),
+  canAutoApply: canAutoApplyUpdate,
   onUpdateReady: (nextVersion) => {
     const hasNum = /^\d+\.\d+\.\d+$/.test(nextVersion);
-    if (updateToastTextEl) {
-      updateToastTextEl.textContent = hasNum ? `Доступна версия v${nextVersion}` : 'Доступно обновление';
-    }
     if (settingsUpdateBtn) {
       settingsUpdateBtn.textContent = hasNum ? `Обновить до v${nextVersion}` : 'Установить обновление';
       settingsUpdateBtn.classList.remove('hidden');
     }
-    if (updateToastEl && !updateToastDismissed) {
-      updateToastEl.classList.remove('hidden');
+    if (settingsUpdateDotEl) {
+      settingsUpdateDotEl.classList.remove('hidden');
     }
+    settingsBtn.setAttribute('aria-label', 'Настройки — доступно обновление');
   },
 });
 const runLedger = createRunLedger();
@@ -1431,6 +1432,7 @@ function openSettings(): void {
   renderTray();
   syncPlayerNameLabels();
   settingsModal.classList.remove('hidden');
+  void appUpdater.checkNow();
 }
 
 function closeSettings(): void {
@@ -1631,30 +1633,12 @@ playAgainBtn.addEventListener('click', () => {
   resetGame();
 });
 
-if (updateApplyBtn) {
-  updateApplyBtn.addEventListener('click', () => {
-    audio.ensureAudio();
-    audio.sfx.uiClick();
-    nativeBridge.hapticUiTap();
-    void appUpdater.applyUpdate();
-  });
-}
-
 if (settingsUpdateBtn) {
   settingsUpdateBtn.addEventListener('click', () => {
     audio.ensureAudio();
     audio.sfx.uiClick();
     nativeBridge.hapticUiTap();
     void appUpdater.applyUpdate();
-  });
-}
-
-if (updateDismissBtn) {
-  updateDismissBtn.addEventListener('click', () => {
-    audio.sfx.uiClick();
-    nativeBridge.hapticUiTap();
-    updateToastDismissed = true;
-    if (updateToastEl) updateToastEl.classList.add('hidden');
   });
 }
 

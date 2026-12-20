@@ -58,7 +58,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     try {
-      await cache.addAll(PRECACHE_URLS);
+      await cache.addAll(PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' })));
     } catch {
       await Promise.allSettled(
         PRECACHE_URLS.map(async (url) => {

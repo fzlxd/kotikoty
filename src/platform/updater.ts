@@ -1,8 +1,28 @@
 import type { OtaAdapter, ReleaseManifest } from '../types/game';
 
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)$/;
-const CHECK_THROTTLE_MS = 60_000;
-const PERIODIC_CHECK_MS = 15 * 60_000;
+const CHECK_THROTTLE_MS = 30_000;
+const MANUAL_CHECK_THROTTLE_MS = 15_000;
+const PERIODIC_CHECK_MS = 3 * 60_000;
+const AUTO_UPDATE_GUARD_KEY = 'kotikoty_auto_updated_to';
+
+function hasAutoUpdatedTo(version: string): boolean {
+  try {
+    return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(AUTO_UPDATE_GUARD_KEY) === version;
+  } catch {
+    return false;
+  }
+}
+
+function markAutoUpdatedTo(version: string): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(AUTO_UPDATE_GUARD_KEY, version);
+    }
+  } catch {
+    // Ignore storage errors (private mode, restricted sandbox)
+  }
+}
 
 export function parseSemver(version: string): [number, number, number] | null {
   const match = SEMVER_RE.exec(String(version || '').trim());
@@ -55,6 +75,7 @@ export interface AppUpdaterOptions {
   currentVersion: string;
   isNative: boolean;
   otaAdapter?: OtaAdapter;
+  canAutoApply?: () => boolean;
   onUpdateReady: (nextVersion: string) => void;
 }
 
@@ -70,6 +91,7 @@ export function createAppUpdater({
   currentVersion,
   isNative,
   otaAdapter,
+  canAutoApply,
   onUpdateReady,
 }: AppUpdaterOptions): AppUpdater {
   let started = false;
@@ -103,49 +125,106 @@ export function createAppUpdater({
     }
   };
 
+  const activateWaitingSilently = (worker: ServiceWorker): void => {
+    // Same app version already loaded in this tab: promote the refreshed SW/caches without reloading or showing update UI.
+    worker.postMessage({ type: 'APPLY_UPDATE' });
+  };
+
+  const applyUpdate = async (): Promise<boolean> => {
+    if (pollTimer !== null) {
+      window.clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    if (isNative) {
+      if (!otaAdapter) return false;
+      try {
+        return await otaAdapter.applyPendingUpdate();
+      } catch {
+        return false;
+      }
+    }
+    if (reloading) return true;
+    if (registration && registration.waiting) {
+      reloadArmed = true;
+      registration.waiting.postMessage({ type: 'APPLY_UPDATE' });
+      // Fallback in case controllerchange does not fire on an unusual browser/WebView
+      window.setTimeout(() => {
+        if (!reloading) {
+          reloading = true;
+          window.location.reload();
+        }
+      }, 1500);
+      return true;
+    }
+    reloading = true;
+    window.location.reload();
+    return true;
+  };
+
+  const handleDiscoveredVersion = (nextVersion: string): void => {
+    if (reloadArmed || reloading) return;
+    if (canAutoApply && canAutoApply() && !hasAutoUpdatedTo(nextVersion)) {
+      markAutoUpdatedTo(nextVersion);
+      void applyUpdate();
+      return;
+    }
+    markReady(nextVersion);
+  };
+
+  const handleUpdateCandidate = async (waitingWorker: ServiceWorker | null): Promise<void> => {
+    if (reloadArmed || reloading) return;
+    const manifest = await fetchRemoteManifest();
+    if (!manifest || reloadArmed || reloading) return;
+    if (!isVersionNewer(manifest.version, currentVersion)) {
+      if (waitingWorker) activateWaitingSilently(waitingWorker);
+      return;
+    }
+    handleDiscoveredVersion(manifest.version);
+  };
+
   const watchInstallingWorker = (worker: ServiceWorker | null): void => {
     if (!worker) return;
     worker.addEventListener('statechange', () => {
       if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-        void fetchRemoteManifest().then((manifest) => {
-          markReady(manifest && isVersionNewer(manifest.version, currentVersion) ? manifest.version : null);
-        });
+        void handleUpdateCandidate(worker);
       }
     });
   };
 
-  const checkWebUpdate = async (force = false): Promise<void> => {
+  const checkWebUpdate = async (manual = false): Promise<void> => {
     const now = Date.now();
-    if (!force && now - lastCheckAt < CHECK_THROTTLE_MS) return;
+    const minInterval = manual ? MANUAL_CHECK_THROTTLE_MS : CHECK_THROTTLE_MS;
+    if (now - lastCheckAt < minInterval) return;
     lastCheckAt = now;
 
     try {
       if (registration) {
         await registration.update();
         if (registration.waiting) {
-          const manifest = await fetchRemoteManifest();
-          markReady(manifest && isVersionNewer(manifest.version, currentVersion) ? manifest.version : null);
+          await handleUpdateCandidate(registration.waiting);
           return;
         }
       }
-      const manifest = await fetchRemoteManifest();
-      if (manifest && isVersionNewer(manifest.version, currentVersion) && !registration) {
-        markReady(manifest.version);
+      if (!registration) {
+        await handleUpdateCandidate(null);
       }
     } catch {
       // Offline or transient network failure — current game keeps running smoothly
     }
   };
 
-  const checkNativeUpdate = async (force = false): Promise<void> => {
+  const checkNativeUpdate = async (manual = false): Promise<void> => {
     if (!otaAdapter) return;
     const now = Date.now();
-    if (!force && now - lastCheckAt < CHECK_THROTTLE_MS) return;
+    const minInterval = manual ? MANUAL_CHECK_THROTTLE_MS : CHECK_THROTTLE_MS;
+    if (now - lastCheckAt < minInterval) return;
     lastCheckAt = now;
 
     try {
       const nextVer = await otaAdapter.checkForUpdate(currentVersion);
-      if (nextVer) markReady(nextVer);
+      if (nextVer) {
+        handleDiscoveredVersion(nextVer);
+      }
     } catch {
       // Never interrupt gameplay on OTA check error
     }
@@ -159,9 +238,12 @@ export function createAppUpdater({
       if (isNative) {
         if (!otaAdapter) return;
         void otaAdapter.notifyAppReady().catch(() => {});
-        void checkNativeUpdate(true);
+        void checkNativeUpdate(false);
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') void checkNativeUpdate(false);
+        });
+        window.addEventListener('online', () => {
+          void checkNativeUpdate(false);
         });
         pollTimer = window.setInterval(() => {
           if (document.visibilityState === 'visible') void checkNativeUpdate(false);
@@ -184,14 +266,13 @@ export function createAppUpdater({
         .then((reg) => {
           registration = reg;
           if (reg.waiting && navigator.serviceWorker.controller) {
-            void fetchRemoteManifest().then((manifest) => {
-              markReady(manifest && isVersionNewer(manifest.version, currentVersion) ? manifest.version : null);
-            });
+            void handleUpdateCandidate(reg.waiting);
+          } else {
+            void checkWebUpdate(false);
           }
           reg.addEventListener('updatefound', () => {
             watchInstallingWorker(reg.installing);
           });
-          void checkWebUpdate(true);
         })
         .catch(() => {
           // Graceful no-op if SW registration is blocked (e.g., restricted browser mode)
@@ -199,6 +280,12 @@ export function createAppUpdater({
 
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') void checkWebUpdate(false);
+      });
+      window.addEventListener('online', () => {
+        void checkWebUpdate(false);
+      });
+      window.addEventListener('pageshow', (e) => {
+        if ((e as PageTransitionEvent).persisted) void checkWebUpdate(false);
       });
       pollTimer = window.setInterval(() => {
         if (document.visibilityState === 'visible') void checkWebUpdate(false);
@@ -221,28 +308,6 @@ export function createAppUpdater({
       return pendingVersion;
     },
 
-    async applyUpdate(): Promise<boolean> {
-      if (pollTimer !== null) {
-        window.clearInterval(pollTimer);
-        pollTimer = null;
-      }
-      if (isNative) {
-        if (!otaAdapter) return false;
-        try {
-          return await otaAdapter.applyPendingUpdate();
-        } catch {
-          return false;
-        }
-      }
-      if (reloading) return true;
-      if (registration && registration.waiting) {
-        reloadArmed = true;
-        registration.waiting.postMessage({ type: 'APPLY_UPDATE' });
-        return true;
-      }
-      reloading = true;
-      window.location.reload();
-      return true;
-    },
+    applyUpdate,
   };
 }

@@ -188,6 +188,7 @@
             <circle cx="14" cy="14" r="2.7" fill="#70c8ff" />
             <circle cx="13.1" cy="13.1" r="1" fill="#ffffff" />
           </svg>
+          <span id="settings-update-dot" class="settings-update-dot hidden" aria-hidden="true"></span>
         </button>
         <button id="restart-btn" class="icon-btn game-btn-sky" type="button" aria-label="Новая игра" title="Новая игра">
           <svg viewBox="0 0 28 28" aria-hidden="true">
@@ -422,12 +423,6 @@
       <button id="settings-done-btn" class="primary-btn" type="button">Готово</button>
       <div id="app-version" class="settings-version" aria-label="Версия приложения"></div>
     </div>
-  </div>
-
-  <div id="update-toast" class="update-toast hidden" role="status" aria-live="polite">
-    <span id="update-toast-text" class="update-toast-text">Доступно обновление</span>
-    <button id="update-apply-btn" class="update-toast-btn" type="button">Обновить</button>
-    <button id="update-dismiss-btn" class="update-toast-close" type="button" aria-label="Отложить обновление" title="Обновится после партии">✕</button>
   </div>
 
   <audio id="bgm-audio" src="./assets/audio/bgm.mp3" loop preload="none"></audio>
