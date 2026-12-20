@@ -69,11 +69,12 @@ interface DragState {
   slotIndex: number;
   piece: TrayPiece;
   pieceEl: HTMLDivElement;
-  floatingEl: HTMLDivElement;
+  floatingEl: HTMLDivElement | null;
   metrics: BoardMetrics;
   liftY: number;
   startX: number;
   startY: number;
+  dragThreshold: number;
   moved: boolean;
   pointerId: number;
   captureEl: HTMLElement | null;
@@ -237,7 +238,7 @@ const fx = createFxManager({
   fxCanvas,
   bubbleCanvas,
   isSplashBlocking,
-  isDragging: () => Boolean(dragState),
+  isDragging: () => Boolean(dragState && dragState.moved),
 });
 
 applyUserResetEpochIfNeeded();
@@ -589,7 +590,7 @@ function renderTray(): void {
 
     if (!canFitAnywhere(piece.matrix, grid)) pieceEl.classList.add('unplaceable');
     if (selectedSlot === idx) pieceEl.classList.add('selected');
-    if (dragState && dragState.slotIndex === idx) pieceEl.classList.add('dragging');
+    if (dragState && dragState.moved && dragState.slotIndex === idx) pieceEl.classList.add('dragging');
 
     for (let r = 0; r < piece.rows; r++) {
       for (let c = 0; c < piece.cols; c++) {
@@ -1156,8 +1157,17 @@ function computeClickCoords(piece: TrayPiece, clientX: number, clientY: number, 
   return bestNear || base;
 }
 
+function syncTraySelection(): void {
+  traySlotEls.forEach((slotEl, idx) => {
+    const pieceEl = slotEl.querySelector<HTMLElement>('.tray-piece');
+    if (pieceEl) {
+      pieceEl.classList.toggle('selected', selectedSlot === idx);
+    }
+  });
+}
+
 function positionDrag(clientX: number, clientY: number): void {
-  if (!dragState) return;
+  if (!dragState || !dragState.floatingEl) return;
   const { piece, floatingEl, metrics, liftY } = dragState;
   const { row, col, exactRow, exactCol, topLeftX, topLeftY } = computeDropCoords(piece, clientX, clientY, liftY, metrics);
   floatingEl.style.transform = `translate3d(${topLeftX}px, ${topLeftY}px, 0)`;
@@ -1202,6 +1212,23 @@ function positionDrag(clientX: number, clientY: number): void {
   }
 }
 
+function activateDrag(clientX: number, clientY: number): void {
+  if (!dragState || dragState.moved) return;
+  dragState.moved = true;
+  if (selectedSlot !== null) {
+    selectedSlot = null;
+    syncTraySelection();
+  }
+  audio.sfx.pick();
+  nativeBridge.hapticPick();
+  dragState.pieceEl.classList.remove('pressing');
+  dragState.pieceEl.classList.add('dragging');
+  const floatingEl = buildDragVisual(dragState.piece, dragState.metrics);
+  dragLayerEl.replaceChildren(floatingEl);
+  dragState.floatingEl = floatingEl;
+  positionDrag(clientX, clientY);
+}
+
 function onGlobalPointerMove(e: PointerEvent): void {
   if (!dragState || e.pointerId !== dragState.pointerId) return;
   if (e.pointerType === 'mouse' && e.buttons === 0) {
@@ -1209,8 +1236,12 @@ function onGlobalPointerMove(e: PointerEvent): void {
     return;
   }
   e.preventDefault();
-  if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) >= 6) {
-    dragState.moved = true;
+  if (!dragState.moved) {
+    if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) < dragState.dragThreshold) {
+      return;
+    }
+    activateDrag(e.clientX, e.clientY);
+    return;
   }
   positionDrag(e.clientX, e.clientY);
 }
@@ -1234,7 +1265,7 @@ function cancelDrag(): void {
   cleanupDragListeners();
   dragLayerEl.replaceChildren();
   if (dragState && dragState.pieceEl) {
-    dragState.pieceEl.classList.remove('dragging');
+    dragState.pieceEl.classList.remove('dragging', 'pressing');
   }
   dragState = null;
 }
@@ -1244,13 +1275,15 @@ function onGlobalPointerUp(e: PointerEvent): void {
   const state = dragState;
   cleanupDragListeners();
   dragLayerEl.replaceChildren();
+  state.pieceEl.classList.remove('pressing');
   dragState = null;
 
   if (!state.moved) {
     selectedSlot = selectedSlot === state.slotIndex ? null : state.slotIndex;
     audio.sfx.select();
+    nativeBridge.hapticUiTap();
     clearPreview();
-    renderTray();
+    syncTraySelection();
     return;
   }
 
@@ -1267,10 +1300,11 @@ function onGlobalPointerUp(e: PointerEvent): void {
 
 function onGlobalPointerCancel(e: PointerEvent): void {
   if (!dragState || e.pointerId !== dragState.pointerId) return;
-  returningSlotIndex = dragState.slotIndex;
+  const wasDragging = dragState.moved;
+  if (wasDragging) returningSlotIndex = dragState.slotIndex;
   cancelDrag();
   clearPreview();
-  renderTray();
+  if (wasDragging) renderTray();
 }
 
 function onPiecePointerDown(e: PointerEvent, slotIndex: number, pieceEl: HTMLDivElement, captureEl: HTMLElement | null = null): void {
@@ -1282,23 +1316,21 @@ function onPiecePointerDown(e: PointerEvent, slotIndex: number, pieceEl: HTMLDiv
   e.preventDefault();
   clearPreview();
   audio.ensureAudio();
-  audio.sfx.pick();
-  nativeBridge.hapticPick();
 
   const metrics = getBoardMetrics();
   const liftY = e.pointerType === 'touch' ? -76 : -14;
-  const floatingEl = buildDragVisual(piece, metrics);
-  dragLayerEl.replaceChildren(floatingEl);
 
+  // Defer drag sprite creation & lift until movement crosses touch-slop threshold so taps never jitter
   dragState = {
     slotIndex,
     piece,
     pieceEl,
-    floatingEl,
+    floatingEl: null,
     metrics,
     liftY,
     startX: e.clientX,
     startY: e.clientY,
+    dragThreshold: e.pointerType === 'mouse' ? 6 : 8,
     moved: false,
     pointerId: e.pointerId,
     captureEl,
@@ -1312,8 +1344,7 @@ function onPiecePointerDown(e: PointerEvent, slotIndex: number, pieceEl: HTMLDiv
     // Safe no-op on browsers or synthetic events without pointer capture
   }
 
-  pieceEl.classList.add('dragging');
-  positionDrag(e.clientX, e.clientY);
+  pieceEl.classList.add('pressing');
 
   window.addEventListener('pointermove', onGlobalPointerMove, { passive: false });
   window.addEventListener('pointerup', onGlobalPointerUp);

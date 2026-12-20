@@ -61,6 +61,10 @@
   transform: scale(1.06);
 }
 
+.tray-piece.pressing {
+  transform: scale(0.94);
+}
+
 .tray-piece.selected {
   transform: scale(1.09);
   background: rgba(255, 255, 255, 0.62);
