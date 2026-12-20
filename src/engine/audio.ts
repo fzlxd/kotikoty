@@ -1,7 +1,8 @@
 import { ASSET_PATHS } from '../core/constants';
 import { clamp01 } from '../platform/storage';
 
-const UNLOCK_EVENTS: readonly string[] = ['pointerdown', 'keydown', 'touchstart', 'click'];
+const UNLOCK_EVENTS: readonly string[] = ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'];
+const DEFERRED_SFX_WINDOW_MS = 250;
 
 // Shared perceptual volume curve: identical 0% (-Inf), 1% (-60 dB), 50% (-9.03 dB), 100% (0 dB) for BGM and SFX
 export function sliderToGain(vol: number): number {
@@ -43,13 +44,17 @@ export interface AudioManager {
 
 export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }: AudioManagerOptions): AudioManager {
   let audioCtx: AudioContext | null = null;
+  let audioCtxStateListener: (() => void) | null = null;
   let bgmRawBytes: ArrayBuffer | null = null;
+  let bgmRawPromise: Promise<ArrayBuffer | null> | null = null;
   let bgmBuffer: AudioBuffer | null = null;
   let bgmBufferPromise: Promise<AudioBuffer | null> | null = null;
   let bgmSource: AudioBufferSourceNode | null = null;
   let bgmGain: GainNode | null = null;
   let bgmPlayingWebAudio = false;
-  let bgmUnlockArmed = false;
+  let bgmStartedAt = 0;
+  let bgmOffset = 0;
+  let audioUnlockArmed = false;
   let isBackgrounded = false;
 
   let sfxPreBus: GainNode | null = null;
@@ -61,21 +66,168 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   let placeSfxRawPromise: Promise<ArrayBuffer | null> | null = null;
   let placeSfxDecodePromise: Promise<AudioBuffer | null> | null = null;
 
-  function isPageHidden(): boolean {
-    return isBackgrounded || (typeof document !== 'undefined' && Boolean(document.hidden));
+  function isDocumentHidden(): boolean {
+    return typeof document !== 'undefined' && (Boolean(document.hidden) || document.visibilityState === 'hidden');
   }
 
-  function ensureAudioContext(): AudioContext | null {
+  function isPageHidden(): boolean {
+    return isBackgrounded || isDocumentHidden();
+  }
+
+  function isCtxRunning(ctx: AudioContext): boolean {
+    return ctx.state === 'running';
+  }
+
+  function needsCtxResume(ctx: AudioContext): boolean {
+    const state = ctx.state as string;
+    return state === 'suspended' || state === 'interrupted';
+  }
+
+  function nowMs(): number {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  }
+
+  function hasAnyAudioEnabled(): boolean {
+    return getMusicVolume() > 0 || getSfxVolume() > 0;
+  }
+
+  function detachStateChange(ctx: AudioContext): void {
+    if (!audioCtxStateListener) return;
+    if (typeof ctx.removeEventListener === 'function') {
+      ctx.removeEventListener('statechange', audioCtxStateListener);
+    } else if ((ctx as { onstatechange?: (() => void) | null }).onstatechange === audioCtxStateListener) {
+      ctx.onstatechange = null;
+    }
+    audioCtxStateListener = null;
+  }
+
+  function stopWebAudioBgm(resetOffset = false): void {
+    if (bgmSource) {
+      if (!resetOffset && audioCtx && bgmBuffer && bgmBuffer.duration > 0 && typeof audioCtx.currentTime === 'number') {
+        const elapsed = Math.max(0, audioCtx.currentTime - bgmStartedAt);
+        bgmOffset = (bgmOffset + elapsed) % bgmBuffer.duration;
+      }
+      try { bgmSource.stop(); } catch { /* already stopped */ }
+      try { bgmSource.disconnect(); } catch { /* ignore */ }
+      bgmSource = null;
+    }
+    if (resetOffset) {
+      bgmOffset = 0;
+    }
+    bgmPlayingWebAudio = false;
+  }
+
+  function resetAudioContext(closeOld = true): void {
+    const prev = audioCtx;
+    stopWebAudioBgm(false);
+    audioCtx = null;
+    sfxPreBus = null;
+    sfxCompressor = null;
+    sfxMasterGain = null;
+    bgmGain = null;
+    bgmBuffer = null;
+    bgmBufferPromise = null;
+    placeSfxBuffer = null;
+    placeSfxDecodePromise = null;
+    if (prev) {
+      detachStateChange(prev);
+      if (closeOld && prev.state !== 'closed' && typeof prev.close === 'function') {
+        try { void prev.close().catch(() => {}); } catch { /* ignore */ }
+      }
+    }
+  }
+
+  function primeWebKitAudio(ctx: AudioContext): void {
+    if (typeof ctx.createBuffer !== 'function' || typeof ctx.createBufferSource !== 'function' || !ctx.destination) {
+      return;
+    }
+    try {
+      const buffer = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+    } catch {
+      // Safe no-op on restricted or fake AudioContext implementations
+    }
+  }
+
+  function attachStateChange(ctx: AudioContext): void {
+    const onStateChange = (): void => {
+      if (audioCtx !== ctx) return;
+      const state = ctx.state as string;
+      if (state === 'interrupted' || state === 'suspended') {
+        stopWebAudioBgm(false);
+        if (!isPageHidden() && hasAnyAudioEnabled()) {
+          armAudioUnlock();
+          if (typeof ctx.resume === 'function') {
+            try { void ctx.resume().catch(() => {}); } catch { /* ignore */ }
+          }
+        }
+        return;
+      }
+      if (state === 'running') {
+        if (isPageHidden()) {
+          suspendForBackground();
+          return;
+        }
+        if (getMusicVolume() > 0 && !bgmPlayingWebAudio) {
+          void loadBgmBuffer(ctx).then((buf) => {
+            if (audioCtx !== ctx || isPageHidden() || getMusicVolume() <= 0 || !isCtxRunning(ctx)) return;
+            if (buf) {
+              startWebAudioBgm(ctx, buf);
+              disarmAudioUnlock();
+            }
+          });
+        } else {
+          disarmAudioUnlock();
+        }
+        return;
+      }
+      if (state === 'closed') {
+        resetAudioContext(false);
+        if (!isPageHidden() && hasAnyAudioEnabled()) {
+          armAudioUnlock();
+        }
+      }
+    };
+
+    audioCtxStateListener = onStateChange;
+    if (typeof ctx.addEventListener === 'function') {
+      ctx.addEventListener('statechange', onStateChange);
+    } else {
+      ctx.onstatechange = onStateChange;
+    }
+  }
+
+  function createOrGetAudioContext(): AudioContext | null {
+    if (audioCtx && audioCtx.state === 'closed') {
+      resetAudioContext(false);
+    }
     if (!audioCtx) {
       const win = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
       const Ctx = win.AudioContext || win.webkitAudioContext;
       if (!Ctx) return null;
-      audioCtx = new Ctx();
-    }
-    if (!isPageHidden() && audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
-      audioCtx.resume().catch(() => {});
+      try {
+        audioCtx = new Ctx();
+      } catch {
+        return null;
+      }
+      attachStateChange(audioCtx);
     }
     return audioCtx;
+  }
+
+  function ensureAudioContext(): AudioContext | null {
+    const ctx = createOrGetAudioContext();
+    if (!ctx) return null;
+    if (!isPageHidden() && needsCtxResume(ctx) && typeof ctx.resume === 'function') {
+      armAudioUnlock();
+      try { void ctx.resume().catch(() => {}); } catch { /* ignore */ }
+    }
+    return ctx;
   }
 
   function ensureSfxBus(ctx: AudioContext | null): GainNode | null {
@@ -103,20 +255,43 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
 
   function loadPlaceSfx(ctx: AudioContext | null): Promise<AudioBuffer | null> {
     if (!ctx) return Promise.resolve(null);
-    if (placeSfxBuffer) return Promise.resolve(placeSfxBuffer);
+    if (placeSfxBuffer && audioCtx === ctx) return Promise.resolve(placeSfxBuffer);
     if (!placeSfxDecodePromise) {
       const sourcePromise = placeSfxRawBytes
         ? Promise.resolve(placeSfxRawBytes)
         : (placeSfxRawPromise || (placeSfxRawPromise = fetch(ASSET_PATHS.PLACE_SFX)
           .then((res) => (res.ok ? res.arrayBuffer() : null))
-          .catch(() => null)));
-      placeSfxDecodePromise = sourcePromise
-        .then((raw) => (raw ? ctx.decodeAudioData(raw.slice(0)) : null))
+          .then((raw) => {
+            if (raw) {
+              placeSfxRawBytes = raw;
+            } else {
+              placeSfxRawPromise = null;
+            }
+            return raw;
+          })
+          .catch(() => {
+            placeSfxRawPromise = null;
+            return null;
+          })));
+      const currentPromise = sourcePromise
+        .then((raw) => {
+          if (!raw || audioCtx !== ctx) return null;
+          return ctx.decodeAudioData(raw.slice(0));
+        })
         .then((decoded) => {
+          if (audioCtx !== ctx) return null;
+          if (!decoded) {
+            if (placeSfxDecodePromise === currentPromise) placeSfxDecodePromise = null;
+            return null;
+          }
           placeSfxBuffer = decoded;
           return decoded;
         })
-        .catch(() => null);
+        .catch(() => {
+          if (placeSfxDecodePromise === currentPromise) placeSfxDecodePromise = null;
+          return null;
+        });
+      placeSfxDecodePromise = currentPromise;
     }
     return placeSfxDecodePromise;
   }
@@ -134,28 +309,40 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     }
   }
 
+  function playPlaceBuffer(ctx: AudioContext, bus: GainNode, buf: AudioBuffer): void {
+    const src = ctx.createBufferSource();
+    const preGain = ctx.createGain();
+    src.buffer = buf;
+    preGain.gain.value = 1.48;
+    src.connect(preGain);
+    preGain.connect(bus);
+    src.start(0);
+  }
+
   function ensureAudio(): AudioContext | null {
-    if (getSfxVolume() <= 0 || isPageHidden()) return null;
+    if (isDocumentHidden()) return null;
+    isBackgrounded = false;
+    if (!hasAnyAudioEnabled()) return null;
     const ctx = ensureAudioContext();
     if (ctx) {
-      ensureSfxBus(ctx);
-      void loadPlaceSfx(ctx);
+      if (getSfxVolume() > 0) {
+        ensureSfxBus(ctx);
+        void loadPlaceSfx(ctx);
+      }
     }
     return ctx;
   }
 
-  function playTone(
+  function scheduleToneOnCtx(
+    ctx: AudioContext,
+    bus: GainNode,
     freqStart: number,
     freqEnd: number,
     duration: number,
-    type: OscillatorType = 'sine',
-    gainPeak = 0.25,
-    delay = 0,
+    type: OscillatorType,
+    gainPeak: number,
+    delay: number,
   ): void {
-    if (getSfxVolume() <= 0 || isPageHidden()) return;
-    const ctx = ensureAudio();
-    const bus = ensureSfxBus(ctx);
-    if (!ctx || !bus) return;
     const peak = Math.max(0.0006, gainPeak);
     const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
@@ -173,6 +360,44 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     gain.connect(bus);
     osc.start(now);
     osc.stop(now + duration + 0.02);
+  }
+
+  function playTone(
+    freqStart: number,
+    freqEnd: number,
+    duration: number,
+    type: OscillatorType = 'sine',
+    gainPeak = 0.25,
+    delay = 0,
+  ): void {
+    if (getSfxVolume() <= 0 || isPageHidden()) return;
+    const ctx = ensureAudio();
+    const bus = ensureSfxBus(ctx);
+    if (!ctx || !bus) return;
+    if (isCtxRunning(ctx)) {
+      scheduleToneOnCtx(ctx, bus, freqStart, freqEnd, duration, type, gainPeak, delay);
+      return;
+    }
+    if (needsCtxResume(ctx)) {
+      const requestedAt = nowMs();
+      armAudioUnlock();
+      if (typeof ctx.resume === 'function') {
+        void ctx.resume()
+          .then(() => {
+            if (
+              audioCtx === ctx
+              && !isPageHidden()
+              && getSfxVolume() > 0
+              && isCtxRunning(ctx)
+              && nowMs() - requestedAt < DEFERRED_SFX_WINDOW_MS
+            ) {
+              const activeBus = ensureSfxBus(ctx);
+              if (activeBus) scheduleToneOnCtx(ctx, activeBus, freqStart, freqEnd, duration, type, gainPeak, delay);
+            }
+          })
+          .catch(() => {});
+      }
+    }
   }
 
   function trimSilentEdges(ctx: AudioContext, buffer: AudioBuffer): AudioBuffer {
@@ -204,38 +429,48 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   }
 
   function loadBgmBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
-    if (bgmBuffer) return Promise.resolve(bgmBuffer);
+    if (bgmBuffer && audioCtx === ctx) return Promise.resolve(bgmBuffer);
     if (!bgmBufferPromise) {
       const sourcePromise = bgmRawBytes
-        ? Promise.resolve(bgmRawBytes.slice(0))
-        : fetch(ASSET_PATHS.BGM)
+        ? Promise.resolve(bgmRawBytes)
+        : (bgmRawPromise || (bgmRawPromise = fetch(ASSET_PATHS.BGM)
           .then((res) => {
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             return res.arrayBuffer();
           })
-          .catch(() => null);
-      bgmBufferPromise = sourcePromise
-        .then((arr) => (arr ? ctx.decodeAudioData(arr) : null))
+          .then((arr) => {
+            bgmRawBytes = arr;
+            return arr;
+          })
+          .catch(() => {
+            bgmRawPromise = null;
+            return null;
+          })));
+      const currentPromise = sourcePromise
+        .then((arr) => {
+          if (!arr || audioCtx !== ctx) return null;
+          return ctx.decodeAudioData(arr.slice(0));
+        })
         .then((decoded) => {
-          if (decoded) bgmBuffer = trimSilentEdges(ctx, decoded);
+          if (audioCtx !== ctx) return null;
+          if (!decoded) {
+            if (bgmBufferPromise === currentPromise) bgmBufferPromise = null;
+            return null;
+          }
+          bgmBuffer = trimSilentEdges(ctx, decoded);
           return bgmBuffer;
         })
-        .catch(() => null);
+        .catch(() => {
+          if (bgmBufferPromise === currentPromise) bgmBufferPromise = null;
+          return null;
+        });
+      bgmBufferPromise = currentPromise;
     }
     return bgmBufferPromise;
   }
 
-  function stopWebAudioBgm(): void {
-    if (bgmSource) {
-      try { bgmSource.stop(); } catch { /* already stopped */ }
-      try { bgmSource.disconnect(); } catch { /* ignore */ }
-      bgmSource = null;
-    }
-    bgmPlayingWebAudio = false;
-  }
-
   function startWebAudioBgm(ctx: AudioContext, buffer: AudioBuffer): void {
-    if (isPageHidden()) return;
+    if (isPageHidden() || audioCtx !== ctx || !isCtxRunning(ctx)) return;
     const musicGain = sliderToGain(getMusicVolume());
     if (musicGain <= 0 || bgmPlayingWebAudio) return;
     if (!bgmGain) {
@@ -250,33 +485,118 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     source.loop = true;
     source.loopStart = 0;
     source.loopEnd = buffer.duration;
+    const dur = buffer.duration;
+    const offset = dur > 0 ? ((bgmOffset % dur) + dur) % dur : 0;
     source.connect(bgmGain);
-    source.start(0);
+    source.start(0, offset);
+    bgmStartedAt = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+    bgmOffset = offset;
     bgmSource = source;
     bgmPlayingWebAudio = true;
     if (bgmAudioEl && !bgmAudioEl.paused) bgmAudioEl.pause();
   }
 
-  function onBgmUnlockGesture(e: Event): void {
-    if (isPageHidden() || getMusicVolume() <= 0) return;
-    const target = e.target as HTMLElement | null;
-    if (target && target.closest && target.closest('#music-mute-btn')) return;
-    tryStartBgm();
+  function recoverZombieContextAndResume(startBgm: boolean): void {
+    resetAudioContext(true);
+    const fresh = createOrGetAudioContext();
+    if (!fresh) return;
+    primeWebKitAudio(fresh);
+    if (typeof fresh.resume === 'function') {
+      void fresh.resume()
+        .then(() => {
+          if (audioCtx !== fresh) return;
+          if (isDocumentHidden() || isBackgrounded) {
+            suspendForBackground();
+            return;
+          }
+          if (isCtxRunning(fresh)) {
+            if (getSfxVolume() > 0) {
+              ensureSfxBus(fresh);
+              void loadPlaceSfx(fresh);
+            }
+            if (startBgm && getMusicVolume() > 0) {
+              tryStartBgm();
+            }
+            disarmAudioUnlock();
+          }
+        })
+        .catch(() => {
+          if (!isDocumentHidden() && hasAnyAudioEnabled()) armAudioUnlock();
+        });
+    }
   }
 
-  function disarmBgmUnlock(): void {
-    if (!bgmUnlockArmed) return;
-    bgmUnlockArmed = false;
+  function onAudioUnlockGesture(e: Event): void {
+    if (isDocumentHidden()) return;
+    isBackgrounded = false;
+    if (!hasAnyAudioEnabled()) {
+      disarmAudioUnlock();
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    const isMusicMuteClick = Boolean(target && target.closest && target.closest('#music-mute-btn'));
+    const shouldStartBgm = getMusicVolume() > 0 && !isMusicMuteClick;
+
+    const ctx = createOrGetAudioContext();
+    if (!ctx) {
+      if (shouldStartBgm) tryStartBgm();
+      return;
+    }
+
+    if (getSfxVolume() > 0) {
+      ensureSfxBus(ctx);
+      void loadPlaceSfx(ctx);
+    }
+
+    if (!isCtxRunning(ctx)) {
+      primeWebKitAudio(ctx);
+    }
+
+    if (needsCtxResume(ctx)) {
+      if (typeof ctx.resume === 'function') {
+        void ctx.resume()
+          .then(() => {
+            if (audioCtx !== ctx) return;
+            if (isDocumentHidden() || isBackgrounded) {
+              suspendForBackground();
+              return;
+            }
+            if (isCtxRunning(ctx)) {
+              if (shouldStartBgm) {
+                tryStartBgm();
+              }
+              disarmAudioUnlock();
+            }
+          })
+          .catch(() => {
+            if (isDocumentHidden() || isBackgrounded) return;
+            recoverZombieContextAndResume(shouldStartBgm);
+          });
+      }
+      return;
+    }
+
+    if (isCtxRunning(ctx)) {
+      if (shouldStartBgm) {
+        tryStartBgm();
+      }
+      disarmAudioUnlock();
+    }
+  }
+
+  function disarmAudioUnlock(): void {
+    if (!audioUnlockArmed) return;
+    audioUnlockArmed = false;
     UNLOCK_EVENTS.forEach((evt) => {
-      window.removeEventListener(evt, onBgmUnlockGesture, { capture: true });
+      window.removeEventListener(evt, onAudioUnlockGesture, { capture: true });
     });
   }
 
-  function armBgmUnlock(): void {
-    if (bgmUnlockArmed || isPageHidden()) return;
-    bgmUnlockArmed = true;
+  function armAudioUnlock(): void {
+    if (audioUnlockArmed || isDocumentHidden()) return;
+    audioUnlockArmed = true;
     UNLOCK_EVENTS.forEach((evt) => {
-      window.addEventListener(evt, onBgmUnlockGesture, { capture: true, passive: true });
+      window.addEventListener(evt, onAudioUnlockGesture, { capture: true, passive: true });
     });
   }
 
@@ -286,25 +606,25 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     if (musicGain <= 0) return;
     if (bgmAudioEl) bgmAudioEl.volume = musicGain;
     const ctx = ensureAudioContext();
-    if (ctx && ctx.state === 'running') {
+    if (ctx && isCtxRunning(ctx)) {
       void loadBgmBuffer(ctx).then((buf) => {
-        if (isPageHidden() || getMusicVolume() <= 0) return;
+        if (audioCtx !== ctx || isPageHidden() || getMusicVolume() <= 0 || !isCtxRunning(ctx)) return;
         if (buf) {
           startWebAudioBgm(ctx, buf);
-          disarmBgmUnlock();
+          disarmAudioUnlock();
           return;
         }
         if (bgmAudioEl && bgmAudioEl.paused) {
           bgmAudioEl.play().then(() => {
             if (isPageHidden()) bgmAudioEl.pause();
-            else disarmBgmUnlock();
-          }).catch(armBgmUnlock);
+            else if (isCtxRunning(ctx)) disarmAudioUnlock();
+          }).catch(armAudioUnlock);
         }
       });
       return;
     }
 
-    armBgmUnlock();
+    armAudioUnlock();
     if (bgmAudioEl && bgmAudioEl.paused) {
       bgmAudioEl.play().then(() => {
         if (isPageHidden()) {
@@ -313,42 +633,66 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
         }
         if (ctx) {
           void loadBgmBuffer(ctx).then((buf) => {
-            if (!isPageHidden() && getMusicVolume() > 0 && buf && ctx.state === 'running') {
+            if (audioCtx === ctx && !isPageHidden() && getMusicVolume() > 0 && buf && isCtxRunning(ctx)) {
               startWebAudioBgm(ctx, buf);
             }
           });
+          if (isCtxRunning(ctx)) disarmAudioUnlock();
+        } else {
+          disarmAudioUnlock();
         }
-        disarmBgmUnlock();
       }).catch(() => {
-        armBgmUnlock();
+        armAudioUnlock();
       });
     }
   }
 
   function pauseBgm(): void {
-    stopWebAudioBgm();
+    stopWebAudioBgm(false);
     if (bgmAudioEl) bgmAudioEl.pause();
-    disarmBgmUnlock();
+    if (isDocumentHidden() || !hasAnyAudioEnabled()) {
+      disarmAudioUnlock();
+    }
   }
 
   function suspendForBackground(): void {
     isBackgrounded = true;
     pauseBgm();
-    if (audioCtx && audioCtx.state === 'running' && typeof audioCtx.suspend === 'function') {
-      void audioCtx.suspend().catch(() => {});
+    if (audioCtx && isCtxRunning(audioCtx) && typeof audioCtx.suspend === 'function') {
+      try { void audioCtx.suspend().catch(() => {}); } catch { /* ignore */ }
+    }
+    if (!isDocumentHidden() && hasAnyAudioEnabled()) {
+      armAudioUnlock();
+    } else {
+      disarmAudioUnlock();
     }
   }
 
   function resumeFromBackground(): void {
     isBackgrounded = false;
-    if (typeof document !== 'undefined' && document.hidden) return;
-    if (audioCtx && audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
-      void audioCtx.resume()
+    if (isDocumentHidden()) return;
+    if (!hasAnyAudioEnabled()) return;
+    if (audioCtx && audioCtx.state === 'closed') {
+      resetAudioContext(false);
+    }
+    if (audioCtx && needsCtxResume(audioCtx) && typeof audioCtx.resume === 'function') {
+      armAudioUnlock();
+      const ctx = audioCtx;
+      void ctx.resume()
         .then(() => {
-          if (!isPageHidden() && getMusicVolume() > 0) tryStartBgm();
+          if (audioCtx !== ctx || isPageHidden()) return;
+          if (isCtxRunning(ctx)) {
+            if (getMusicVolume() > 0) {
+              tryStartBgm();
+            } else {
+              disarmAudioUnlock();
+            }
+          }
         })
         .catch(() => {
-          if (!isPageHidden() && getMusicVolume() > 0) tryStartBgm();
+          if (isPageHidden()) return;
+          armAudioUnlock();
+          if (getMusicVolume() > 0) tryStartBgm();
         });
       return;
     }
@@ -397,32 +741,61 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
       if (getSfxVolume() <= 0 || isPageHidden()) return;
       const ctx = ensureAudio();
       const bus = ensureSfxBus(ctx);
-      if (ctx && bus && placeSfxBuffer && ctx.state === 'running') {
-        const src = ctx.createBufferSource();
-        const preGain = ctx.createGain();
-        src.buffer = placeSfxBuffer;
-        preGain.gain.value = 1.48;
-        src.connect(preGain);
-        preGain.connect(bus);
-        src.start(0);
-        return;
-      }
-      if (ctx && bus) {
+      if (ctx && bus && isCtxRunning(ctx)) {
+        if (placeSfxBuffer) {
+          playPlaceBuffer(ctx, bus, placeSfxBuffer);
+          return;
+        }
         void loadPlaceSfx(ctx).then((buf) => {
-          if (getSfxVolume() <= 0 || isPageHidden()) return;
-          if (buf && ctx.state === 'running') {
-            const src = ctx.createBufferSource();
-            const preGain = ctx.createGain();
-            src.buffer = buf;
-            preGain.gain.value = 1.48;
-            src.connect(preGain);
-            preGain.connect(bus);
-            src.start(0);
+          if (audioCtx !== ctx || getSfxVolume() <= 0 || isPageHidden()) return;
+          if (buf && isCtxRunning(ctx)) {
+            const activeBus = ensureSfxBus(ctx);
+            if (activeBus) playPlaceBuffer(ctx, activeBus, buf);
           } else {
             playPlaceSfxFallback();
           }
         });
         return;
+      }
+      if (ctx && bus && needsCtxResume(ctx)) {
+        const requestedAt = nowMs();
+        armAudioUnlock();
+        if (typeof ctx.resume === 'function') {
+          void ctx.resume()
+            .then(() => {
+              if (
+                audioCtx !== ctx
+                || getSfxVolume() <= 0
+                || isPageHidden()
+                || nowMs() - requestedAt >= DEFERRED_SFX_WINDOW_MS
+              ) {
+                return;
+              }
+              if (isCtxRunning(ctx)) {
+                const activeBus = ensureSfxBus(ctx);
+                if (!activeBus) return;
+                if (placeSfxBuffer) {
+                  playPlaceBuffer(ctx, activeBus, placeSfxBuffer);
+                  return;
+                }
+                void loadPlaceSfx(ctx).then((buf) => {
+                  if (audioCtx !== ctx || getSfxVolume() <= 0 || isPageHidden()) return;
+                  if (buf && isCtxRunning(ctx)) {
+                    const currentBus = ensureSfxBus(ctx);
+                    if (currentBus) playPlaceBuffer(ctx, currentBus, buf);
+                  } else {
+                    playPlaceSfxFallback();
+                  }
+                });
+              } else {
+                playPlaceSfxFallback();
+              }
+            })
+            .catch(() => {
+              if (getSfxVolume() > 0 && !isPageHidden()) playPlaceSfxFallback();
+            });
+          return;
+        }
       }
       playPlaceSfxFallback();
     },

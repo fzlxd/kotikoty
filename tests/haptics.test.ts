@@ -110,7 +110,9 @@ describe('haptics & nativeBridge (ON/OFF switch)', () => {
     expect(wrapper.className).toBe('sr-haptic-proxy');
     const [inputEl, labelEl] = wrapper.children as Array<ReturnType<typeof makeEl>>;
     expect(inputEl.type).toBe('checkbox');
+    expect(inputEl.className).toBe('sr-haptic-proxy-input');
     expect(inputEl.attributes.switch).toBe('');
+    expect(labelEl.className).toBe('sr-haptic-proxy');
     expect(labelEl.htmlFor).toBe('kotikoty-haptic-switch');
 
     const stopPropagation = vi.fn();

@@ -83,7 +83,7 @@ export function createNativeBridge(options: NativeBridgeOptions = {}): NativeBri
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.id = 'kotikoty-haptic-switch';
-    input.className = 'sr-haptic-proxy';
+    input.className = 'sr-haptic-proxy-input';
     input.tabIndex = -1;
     input.setAttribute('aria-hidden', 'true');
     input.setAttribute('switch', '');

@@ -1,4 +1,4 @@
-# Архитектура (`v1.4.3`)
+# Архитектура (`v1.4.6`)
 
 ## Слои модулей (TypeScript 7 + Vite 8)
 
@@ -63,7 +63,7 @@ index.html
 - **DSP-нормализация постановки:** `public/assets/audio/place.wav` нормализован через `ffmpeg` (`volume=14.0dB, alimiter=limit=0.69`) до `-18.29 dBFS` active RMS и `-3.22 dBFS` peak.
 - **SFX-шина:** `sfxPreBus` → `DynamicsCompressorNode(threshold: -6, knee: 4, ratio: 4, attack: 0.002, release: 0.08)` → `sfxMasterGain(sliderToGain(vol))` → `destination`. Все 12 SFX откалиброваны в Chrome `OfflineAudioContext` в диапазон `-19.35 … -18.27 dBFS` active RMS при пиках `<= -2.91 dBFS`.
 - **Значение громкости по умолчанию для музыки и звуковых эффектов одинаковое:** **`55%`**.
-- **Автопауза в фоне (`v1.4.5`):** при `visibilitychange` (`hidden`), `blur`, `pagehide` и `freeze` вызывается `audio.suspendForBackground()` (останавливает `bgmSource`, ставит `<audio>` на паузу, вызывает `audioCtx.suspend()` и блокирует отложенные старты/SFX); при `focus`, `pageshow` и возврате вкладки `audio.resumeFromBackground()` мягко возвращает звук, если музыка включена.
+- **Автопауза в фоне и восстановление (`v1.4.5–v1.4.6`):** при `visibilitychange` (`hidden`), `blur`, `pagehide` и `freeze` вызывается `audio.suspendForBackground()` (останавливает `bgmSource` с сохранением позиции `bgmOffset`, ставит `<audio>` на паузу, вызывает `audioCtx.suspend()` и блокирует отложенные старты/SFX). При `focus`, `pageshow`, `resume` и возврате вкладки (после `splashReady`) `audio.resumeFromBackground()` мягко возвращает звук; поддерживаются состояния WebKit `'interrupted'` и `'closed'` (с пересозданием контекста из кешированных `rawBytes` и WebKit-праймером тишины), разблокировка по `pointerdown`/`pointerup`/`touchstart`/`touchend`/`click`/`keydown` (включая режим «только SFX», и после `blur` без `focus`), 250ms окно доигрывания SFX после `resume()`, сброс неудачных decode-промисов и пропуск `Range`-запросов в `sw.js`.
 
 ## Управление, Haptics и стек `Escape`
 
@@ -73,7 +73,7 @@ index.html
 - Нативная тактильная отдача через `src/platform/nativeBridge.ts` с простым переключателем **Вкл / Выкл** (`.toy-switch`, `kotikoty_haptics_enabled_v1`), анти-усталостным троттлингом `>= 28ms` и чёткими паттернами:
   - iOS / Android (Capacitor 9): `@capacitor/haptics` (`selectionChanged`, `ImpactStyle.Light/Medium/Heavy`, `NotificationType.Success/Warning/Error`);
   - Android Web / PWA: `navigator.vibrate` (`snapPreview: 10ms`, `place/preview: 20ms`, паттерны очисток/комбо);
-  - iOS 18+ Safari: безопасный off-screen прокси `<input type="checkbox" switch>` + `<label>` (`.sr-haptic-proxy`, `stopPropagation()`, без inline-стилей) для тактильного отклика Taptic Engine при синхронных жестах игрока; на старых iOS и desktop без `navigator.vibrate` — безопасный no-op (на desktop статус `'Включена (для телефона)'`).
+  - iOS 17.4–18+ Safari: встроенный во вьюпорт прокси `<input type="checkbox" switch class="sr-haptic-proxy-input">` + `<label class="sr-haptic-proxy">` (`top: 0; left: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden;`, `stopPropagation()`, без `display: none` / `visibility: hidden` / inline-стилей) для тактильного отклика Taptic Engine (при включённых «Системных тактильных откликах» iOS); на старых iOS и desktop без `navigator.vibrate` — безопасный no-op (на desktop статус `'Включена (для телефона)'`).
   - Разнесение событий в `main.ts`: `hapticPlace()` вызывается только на ходах без очистки (не перебивает `hapticClear()`), `hapticTrayRefill()` задержан на `65ms`, тап по фигуре не дублирует `hapticPick()`.
   События: `hapticUiTap`, `hapticPick`, `hapticSnapPreview`, `hapticPlace`, `hapticClear(lines, combo)` (синхронно со всплеском пузыриков `205ms` и отдачей поля), `hapticAllClear`, `hapticNewRecord`, `hapticTrayRefill`, `hapticInvalid`, `hapticGameOver`, `hapticPreview`.
 - **Оптимизация анимаций для мобильных GPU (`v1.3.0`):** предрендеренный спрайт радужного мыльного пузырика `96×96` (убрано создание `LinearGradient` на каждый пузырик/кольцо в кадре), полностью убраны `backdrop-filter: blur(...)` и поклеточный `filter: drop-shadow(...)`, добавлен `contain: layout style` на `.board-frame` и `.tray`, анимация фоновых `.orb` отключена на touch-устройствах (`pointer: coarse`) и при `prefers-reduced-motion`.

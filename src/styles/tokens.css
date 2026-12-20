@@ -43,14 +43,25 @@ label {
 
 .sr-haptic-proxy {
   position: fixed;
-  top: -100px;
-  left: -100px;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
-  opacity: 0.001;
-  pointer-events: none;
+  opacity: 0;
   margin: 0;
   padding: 0;
+  border: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sr-haptic-proxy-input {
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: auto;
 }
 
 html,

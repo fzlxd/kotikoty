@@ -1,5 +1,14 @@
 # История изменений (CHANGELOG)
 
+## `1.4.6` — Надёжное восстановление звука (iOS Safari, Android, desktop), фикс Range-аудио в SW и вьюпорт-прокси вибрации iOS
+- **Было (`1.4.5`):** после сворачивания браузера, переключения приложений, звонка, Siri или `blur` без ответного `focus` звук и музыка могли пропадать: не обрабатывались состояния WebKit `'interrupted'` и `'closed'`, разблокировка привязывалась только к музыке (режим «только SFX» мог остаться без звука) и не включала `touchend`/`pointerup`, `isBackgrounded` залипал после `blur`, при перезапуске BGM сбрасывался на начало, неудачный `decodeAudioData` кэшировался навсегда; Service Worker мог перехватывать Safari `Range`-запросы к аудио (`206 Partial Content`); прокси-переключатель вибрации `.sr-haptic-proxy` находился за пределами экрана (`top: -100px; left: -100px;`), из-за чего WebKit мог пропускать тактильный отклик.
+- **Стало:**
+  - **Надёжный аудиодвижок (`src/engine/audio.ts`):** обработка состояний `'suspended'`, `'interrupted'` и `'closed'` (включая `statechange`, WebKit-праймер тишины, автопересоздание «зомби»-контекста из кешированных `rawBytes` в памяти); расширенный набор событий разблокировки (`pointerdown`, `pointerup`, `touchstart`, `touchend`, `click`, `keydown`) для музыки **и** SFX (снимает залипание `isBackgrounded` после `blur` без `focus`); сохранение позиции трека `bgmOffset` при сворачивании; 250ms окно доигрывания SFX после `resume()`; очистка `placeSfxDecodePromise` / `bgmBufferPromise` / `rawPromise` при сбое и защита от устаревших контекстов; пропуск разблокировки `<audio>` не гасит unlock пока `AudioContext` ещё не `running`.
+  - **Жизненный цикл (`src/main.ts`):** добавлен флаг `splashReady` для `focus`/`visibilitychange`/`pageshow`/`resume` и слушатель `document.addEventListener('resume', ...)`.
+  - **Safari `Range`-запросы в Service Worker (`vite.config.ts`):** добавлен `if (req.headers.has('range')) return;`, чтобы потоковые запросы Safari к `bgm.mp3`/`place.wav` не ломались ответом `200 OK` из кеша.
+  - **iOS Safari switch-прокси вибрации (`src/platform/nativeBridge.ts`, `src/styles/tokens.css`):** `.sr-haptic-proxy` перенесён в область видимости (`top: 0; left: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden;`), а `<input switch>` получил отдельный класс `.sr-haptic-proxy-input` без `display: none`/`visibility: hidden`/`pointer-events: none`.
+  - **Тесты:** добавлены 5 новых сценариев в `tests/audio.test.ts` (итого **9 файлов, 52 теста Vitest**), обновлён `tests/haptics.test.ts`.
+
 ## `1.4.5` — Автопауза музыки и SFX в фоне (при переключении вкладок, окон и сайтов)
 - **Было (`1.4.4`):** при переходе на другую вкладку, сайт, окно или сворачивании приложения фоновая музыка (`Web Audio` и `<audio>`) продолжала играть в фоне.
 - **Стало:**

@@ -224,6 +224,7 @@ const audio = createAudioManager({
 });
 
 let dragState: DragState | null = null;
+let splashReady = false;
 const isSplashBlocking = (): boolean => Boolean(
   loaderScreen
   && !loaderScreen.classList.contains('hidden')
@@ -1505,7 +1506,7 @@ window.addEventListener('blur', () => {
 });
 
 window.addEventListener('focus', () => {
-  if (!document.hidden && !isSplashBlocking()) audio.resumeFromBackground();
+  if (!document.hidden && splashReady) audio.resumeFromBackground();
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -1514,7 +1515,7 @@ document.addEventListener('visibilitychange', () => {
     cancelDrag();
     clearPreview();
     fx.clearTrails();
-  } else if (!isSplashBlocking()) {
+  } else if (splashReady) {
     audio.resumeFromBackground();
   }
 });
@@ -1526,11 +1527,15 @@ window.addEventListener('pagehide', () => {
 });
 
 window.addEventListener('pageshow', () => {
-  if (!document.hidden && !isSplashBlocking()) audio.resumeFromBackground();
+  if (!document.hidden && splashReady) audio.resumeFromBackground();
 });
 
 document.addEventListener('freeze', () => {
   audio.suspendForBackground();
+});
+
+document.addEventListener('resume', () => {
+  if (!document.hidden && splashReady) audio.resumeFromBackground();
 });
 
 boardEl.addEventListener('pointermove', (e: PointerEvent) => {
@@ -1730,6 +1735,7 @@ runSplashPreloader({
   onBgmBytes: (buf) => audio.setBgmRawBytes(buf),
   onPlaceSfxBytes: (buf) => audio.setPlaceSfxRawBytes(buf),
   onReady: () => {
+    splashReady = true;
     void nativeBridge.hideNativeSplash();
     fx.resize();
     renderTray();

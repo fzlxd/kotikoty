@@ -2,7 +2,7 @@
 
 Уютный пазл `8×8` в стиле Block Blast с пастельными 3D-котиками, комбо-баннерами, прозрачными мыльными пузыриками, выровненным звуком, общей онлайн-таблицей лидеров (Топ-10) и фильтром матов (RU/EN).
 
-- **Версия:** `v1.4.5` (единый стандарт [SemVer](docs/VERSIONING.md))
+- **Версия:** `v1.4.6` (единый стандарт [SemVer](docs/VERSIONING.md))
 - **Живая версия:** [https://kotikoty.vercel.app](https://kotikoty.vercel.app)
 - **Релизы:** [GitHub Releases](https://github.com/fzlxd/kotikoty/releases)
 
@@ -15,8 +15,8 @@
 - Большие верхние баннеры (`Круто!`, `Мурр-классно!`, `Мяутильно!`, `Пушисто круто!`, `Мяувосхитительно!`, `Котолегенда!`, `Идеальная очистка!`, `Новый рекорд!`).
 - **Профиль с выбором котика и честный рейтинг:** выбор аватарки из 5 3D-котиков и имени при старте и при редактировании; глобальный Топ-10 без фейковых/тестовых записей (автоматическая очистка старых `seeded` строк и офлайн fallback).
 - **Бесшовные обновления (Web/PWA + основа для Mobile OTA):** `sw.js` кеширует файлы с `{ cache: 'reload' }`; при обновлении сайта или в простое новая версия **устанавливается автоматически**. Если обновление вышло прямо во время активной партии, игра не прерывается — на шестерёнке появляется точка `#settings-update-dot` и кнопка обновления внутри «Настроек» (плюс авто-применение по «Новая игра» / «Играть снова»).
-- **Выровненный звук:** единая перцептивная кривая громкости `pow(v, 1.5)` для музыки и всех SFX (`0% = тишина`, `1% = -60 dB`, `50% = -9.03 dB`, `100% = 0 dB`) + DSP-нормализация `place.wav` и шина с `DynamicsCompressorNode`.
-- **Вибрация (переключатель Вкл/Выкл):** компактный 3D-тумблер без ползунка — чёткие паттерны `navigator.vibrate` на Android и `@capacitor/haptics` Taptic Engine в нативных приложениях iOS/Android (iOS Safari блокирует веб-вибрацию на уровне ОС).
+- **Выровненный звук:** единая перцептивная кривая громкости `pow(v, 1.5)` для музыки и всех SFX (`0% = тишина`, `1% = -60 dB`, `50% = -9.03 dB`, `100% = 0 dB`) + DSP-нормализация `place.wav`, шина с `DynamicsCompressorNode`, автопауза в фоне и надёжное восстановление после `interrupted`/`suspended`/`closed` (включая iOS Safari и `blur` без `focus`).
+- **Вибрация (переключатель Вкл/Выкл):** компактный 3D-тумблер без ползунка — чёткие паттерны `navigator.vibrate` на Android, `@capacitor/haptics` Taptic Engine в нативных приложениях iOS/Android и встроенный вьюпорт-прокси `<input type="checkbox" switch>` для iOS 17.4–18+ Safari (системная веб-вибрация `navigator.vibrate` на iOS Safari заблокирована на уровне ОС).
 - **Кроссбраузерность, PWA и готовность к App Store / Google Play:** `manifest.webmanifest` с раздельными `any`/`maskable` иконками `192/512`, `apple-touch-icon`, `vh`/`dvh`-фолбеки, `16px` инпут без автозума на iOS, `-webkit-*` и Firefox-префиксы, `safe-area-inset-*`, адаптация под iPhone SE, iPhone 15/16, Pro Max, Android, iPad, landscape и desktop, а также мост **Capacitor 9** (`@capacitor/haptics`, `@capacitor/status-bar`, `@capacitor/splash-screen`).
 - **Безопасность и CI:** строгий `Content-Security-Policy` (`worker-src 'self'`, `manifest-src 'self'`, `upgrade-insecure-requests`), `COOP`/`CORP`, расширенная `Permissions-Policy`, нулевой `innerHTML`, санитизация имён, подписанный конверт `localStorage`, авторитетный `runLedger` и GitHub Actions CI-проверка (`.github/workflows/ci.yml`).
 
