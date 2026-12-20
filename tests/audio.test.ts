@@ -296,12 +296,13 @@ describe('background audio lifecycle', () => {
     await flush();
     expect(ctx.state).toBe('interrupted');
 
-    // User taps (touchend) -> primes audio, resumes context, and restarts BGM preserving offset
+    // User taps (touchend) -> recreates context cleanly and restarts BGM preserving offset
     allowResume = true;
     dispatchWindowEvent('touchend');
     await flush();
-    expect(ctx.state).toBe('running');
-    const lastBgmStart = ctx.bufferSources.filter((s) => s.loop).pop();
+    const active = contexts[contexts.length - 1];
+    expect(active.state).toBe('running');
+    const lastBgmStart = active.bufferSources.filter((s) => s.loop).pop();
     expect(lastBgmStart).toBeDefined();
     expect(lastBgmStart?.start).toHaveBeenCalledWith(0, expect.closeTo(3.2, 2));
   });
@@ -467,15 +468,10 @@ describe('background audio lifecycle', () => {
     expect(contexts[1].bufferSources.some((s) => s.loop)).toBe(true);
   });
 
-  it('sets audioSession=playback and recreates once synchronously on iOS WebKit gesture after background', async () => {
+  it('sets audioSession=playback and recreates once synchronously on gesture after background across all browsers', async () => {
     vi.useFakeTimers();
     const audioSession = { type: 'auto' };
-    vi.stubGlobal('navigator', {
-      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15',
-      platform: 'iPhone',
-      maxTouchPoints: 5,
-      audioSession,
-    });
+    vi.stubGlobal('navigator', { audioSession });
 
     const { bgmEl, contexts, dispatchWindowEvent } = setupAudioEnv(false, {
       initialState: 'running',
@@ -499,8 +495,10 @@ describe('background audio lifecycle', () => {
 
     audio.suspendForBackground();
     await flushMicro();
+    // Simulate zombie context reporting 'running' with frozen currentTime on return across any browser
+    contexts[0].state = 'running';
 
-    // First gesture sequence on iOS (pointerdown + touchend + click) recreates AudioContext ONCE within 600ms cooldown
+    // First gesture sequence (pointerdown + touchend + click) recreates AudioContext ONCE within 600ms cooldown
     dispatchWindowEvent('pointerdown');
     dispatchWindowEvent('touchend');
     dispatchWindowEvent('click');

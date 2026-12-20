@@ -1,5 +1,12 @@
 # История изменений (CHANGELOG)
 
+## `1.4.8` — Единое кроссплатформенное восстановление звука (без iOS UA-ветвления) и очистка мусора
+- **Было (`1.4.7`):** синхронное пересоздание зависшего/прерванного `AudioContext` на первом жесте выполнялось только при проверке `isIosWebKit()` по User-Agent; в `src/engine/audio.ts` оставались дублирующиеся ветки в `sfx.place()`, неиспользуемый параметр `resetOffset` в `stopWebAudioBgm()` и проверки `disarmAudioUnlock()` в обход состояния `needsHardwareRecovery`/BGM; в рабочем дереве лежали служебные `.DS_Store`.
+- **Стало:**
+  - **Единое поведение на всех устройствах и браузерах (`src/engine/audio.ts`):** полностью удалена проверка `isIosWebKit()`. Восстановление опирается строго на реальное поведение движка (feature-detection `navigator.audioSession.type = 'playback'`, универсальный праймер `primeAudioHardware`, `recoveryStartClock`, `isClockAdvancing`, `maybeDisarmAudioUnlock`, `markHardwareHealthy`). Здоровые контексты (с растущим `currentTime`) продолжают играть без перезапуска; прерванные, закрытые или зависшие `'running'` контексты мгновенно пересоздаются из кешированных `rawBytes` на любой платформе.
+  - **Чистота кода и репозитория:** удалены мёртвый параметр `resetOffset`, дублирование в `sfx.place()` (вынесен `playPlaceOnCtx`) и все `.DS_Store` из проекта.
+  - **Тесты:** обновлён `tests/audio.test.ts` (проверка без iPhone UA-подмены; итого **9 файлов, 55 тестов Vitest**).
+
 ## `1.4.7` — Исправление «зомби»-`AudioContext` в iOS Safari после переключения приложений
 - **Было (`1.4.6`):** на iPhone после выхода в другое приложение и быстрого возврата в Safari WebKit мог отсоединить аппаратный тракт CoreAudio, оставив `AudioContext.state === 'running'` при полной тишине (зависший `currentTime`); код не выставлял `navigator.audioSession.type = 'playback'`, не выполнял отложенный перезапуск `suspend() → resume()`, не проверял движение часов `currentTime` и не пересоздавал `AudioContext` на первом жесте iOS после возврата из фона.
 - **Стало:**
