@@ -398,7 +398,13 @@ function applyHapticsEnabled(enabled: boolean, persist = true): void {
     hapticsToggleBtn.setAttribute('aria-checked', String(hapticsEnabled));
   }
   if (hapticsStatusEl) {
-    hapticsStatusEl.textContent = hapticsEnabled ? 'Включена' : 'Выключена';
+    if (!hapticsEnabled) {
+      hapticsStatusEl.textContent = 'Выключена';
+    } else if (nativeBridge.hapticsMode === 'unsupported') {
+      hapticsStatusEl.textContent = 'Включена (для телефона)';
+    } else {
+      hapticsStatusEl.textContent = 'Включена';
+    }
   }
   if (persist) {
     saveHapticsEnabled(hapticsEnabled);
@@ -787,7 +793,6 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
   selectedSlot = null;
   runLedger.recordPlace(placedCount);
   audio.sfx.place();
-  nativeBridge.hapticPlace();
 
   const { rows, cols } = getFullLines(grid);
   const linesCleared = rows.length + cols.length;
@@ -939,6 +944,7 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
       postMoveCheck();
     }, 480);
   } else {
+    nativeBridge.hapticPlace();
     commitScoreIncrease();
     if (combo > 0) {
       comboGrace -= 1;
@@ -952,7 +958,7 @@ function postMoveCheck(): void {
   if (tray.every((p) => p === null)) {
     dealTray();
     audio.sfx.trayRefill();
-    nativeBridge.hapticTrayRefill();
+    window.setTimeout(() => nativeBridge.hapticTrayRefill(), 65);
   }
   updateHud();
   renderTray();
@@ -1189,7 +1195,6 @@ function onGlobalPointerUp(e: PointerEvent): void {
   if (!state.moved) {
     selectedSlot = selectedSlot === state.slotIndex ? null : state.slotIndex;
     audio.sfx.select();
-    nativeBridge.hapticPick();
     clearPreview();
     renderTray();
     return;
@@ -1450,6 +1455,47 @@ function handleViewportChange(): void {
 // Event Listeners
 window.addEventListener('resize', handleViewportChange);
 window.addEventListener('orientationchange', handleViewportChange);
+window.visualViewport?.addEventListener('resize', handleViewportChange);
+
+// Block Safari pinch zoom, multi-touch zoom, and double-tap zoom across non-input surfaces
+const preventZoomGesture = (e: Event): void => {
+  e.preventDefault();
+};
+document.addEventListener('gesturestart', preventZoomGesture, { passive: false });
+document.addEventListener('gesturechange', preventZoomGesture, { passive: false });
+document.addEventListener('gestureend', preventZoomGesture, { passive: false });
+document.addEventListener('touchstart', (e: TouchEvent) => {
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive: false });
+document.addEventListener('touchmove', (e: TouchEvent) => {
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive: false });
+let lastNonInteractiveTouchEnd = 0;
+document.addEventListener('touchend', (e: TouchEvent) => {
+  const target = e.target as Element | null;
+  if (target && target.closest('button, input, label, a, [role="switch"], [role="radio"], .cell, .tray-piece')) {
+    lastNonInteractiveTouchEnd = 0;
+    return;
+  }
+  const now = performance.now();
+  if (now - lastNonInteractiveTouchEnd <= 320) {
+    e.preventDefault();
+    lastNonInteractiveTouchEnd = 0;
+    return;
+  }
+  lastNonInteractiveTouchEnd = now;
+}, { passive: false });
+document.addEventListener('dblclick', (e: MouseEvent) => {
+  if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+}, { passive: false });
+window.addEventListener('touchcancel', () => {
+  if (dragState) {
+    returningSlotIndex = dragState.slotIndex;
+    cancelDrag();
+    clearPreview();
+    renderTray();
+  }
+});
 
 window.addEventListener('blur', () => {
   cancelDrag();

@@ -12,6 +12,7 @@ describe('haptics & nativeBridge (ON/OFF switch)', () => {
     vi.stubGlobal('navigator', { vibrate: vibrateMock });
 
     const offBridge = createNativeBridge({ getHapticsEnabled: () => false });
+    expect(offBridge.hapticsMode).toBe('web-vibrate');
     offBridge.hapticUiTap();
     offBridge.hapticPick();
     offBridge.hapticSnapPreview();
@@ -28,13 +29,14 @@ describe('haptics & nativeBridge (ON/OFF switch)', () => {
     vi.stubGlobal('navigator', { vibrate: vibrateMock });
 
     const onBridge = createNativeBridge({ getHapticsEnabled: () => true });
+    expect(onBridge.hapticsMode).toBe('web-vibrate');
     onBridge.hapticPlace();
     onBridge.hapticClear(2, 2);
     onBridge.hapticInvalid();
     onBridge.hapticGameOver();
 
     expect(vibrateMock).toHaveBeenCalledTimes(4);
-    expect(vibrateMock.mock.calls[0][0]).toBe(18);
+    expect(vibrateMock.mock.calls[0][0]).toBe(20);
     expect(vibrateMock.mock.calls[1][0]).toEqual([20, 50, 24]);
     expect(vibrateMock.mock.calls[2][0]).toEqual([22, 35, 22]);
     expect(vibrateMock.mock.calls[3][0]).toEqual([32, 65, 48]);
@@ -56,9 +58,71 @@ describe('haptics & nativeBridge (ON/OFF switch)', () => {
     expect(vibrateMock).toHaveBeenCalledTimes(2);
   });
 
-  it('safely no-ops when navigator.vibrate is unavailable (e.g., iOS Safari)', () => {
-    vi.stubGlobal('navigator', {});
+  it('uses hidden iOS 18+ switch label proxy on iPhone Safari without navigator.vibrate', () => {
+    const clickSpy = vi.fn();
+    const listeners: Record<string, Array<(e: { stopPropagation: () => void }) => void>> = {};
+    const makeEl = (tag: string) => ({
+      tagName: tag.toUpperCase(),
+      className: '',
+      type: '',
+      id: '',
+      tabIndex: 0,
+      htmlFor: '',
+      attributes: {} as Record<string, string>,
+      children: [] as unknown[],
+      setAttribute(k: string, v: string) { this.attributes[k] = v; },
+      addEventListener(evt: string, cb: (e: { stopPropagation: () => void }) => void) {
+        (listeners[evt] ||= []).push(cb);
+      },
+      append(...nodes: unknown[]) { this.children.push(...nodes); },
+      click: clickSpy,
+    });
+
+    const created: Array<ReturnType<typeof makeEl>> = [];
+    const fakeDoc = {
+      body: {
+        contains: () => created.length > 0,
+        appendChild: (el: ReturnType<typeof makeEl>) => { created.push(el); },
+      },
+      querySelector: () => null,
+      createElement: (tag: string) => makeEl(tag),
+    };
+
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15',
+      platform: 'iPhone',
+      maxTouchPoints: 5,
+    });
+    vi.stubGlobal('document', fakeDoc);
+
+    let enabled = false;
+    const bridge = createNativeBridge({ getHapticsEnabled: () => enabled });
+    expect(bridge.hapticsMode).toBe('ios-switch');
+
+    bridge.hapticPlace();
+    expect(clickSpy).not.toHaveBeenCalled();
+
+    enabled = true;
+    bridge.hapticPlace();
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(created).toHaveLength(1);
+    const [wrapper] = created;
+    expect(wrapper.className).toBe('sr-haptic-proxy');
+    const [inputEl, labelEl] = wrapper.children as Array<ReturnType<typeof makeEl>>;
+    expect(inputEl.type).toBe('checkbox');
+    expect(inputEl.attributes.switch).toBe('');
+    expect(labelEl.htmlFor).toBe('kotikoty-haptic-switch');
+
+    const stopPropagation = vi.fn();
+    for (const cb of listeners.click || []) cb({ stopPropagation });
+    for (const cb of listeners.change || []) cb({ stopPropagation });
+    expect(stopPropagation).toHaveBeenCalledTimes(2);
+  });
+
+  it('safely reports unsupported and no-ops on desktop without navigator.vibrate', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', platform: 'MacIntel', maxTouchPoints: 0 });
     const bridge = createNativeBridge({ getHapticsEnabled: () => true });
+    expect(bridge.hapticsMode).toBe('unsupported');
     expect(() => {
       bridge.hapticUiTap();
       bridge.hapticPlace();

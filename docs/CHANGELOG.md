@@ -1,5 +1,12 @@
 # История изменений (CHANGELOG)
 
+## `1.4.4` — Полная блокировка double-tap/pinch зума (и зависаний) + улучшенная вибрация (Android + iOS 18+ Safari)
+- **Было (`1.4.3`):** двойное нажатие по заголовку, фону, модалкам или быстрый мультитач на телефонах могло приближать страницу и ломать/подвешивать ввод и координаты `board`; в `nativeBridge.ts` на iOS Safari вибрация всегда молча отключалась, `hapticSnapPreview` (`8ms`) мог пропадать на бюджетных Android-моторах, при очистке линии `hapticPlace()` мгновенно перебивался `hapticClear()`, при пополнении лотка `hapticTrayRefill()` перебивал `hapticPlace()`, а обычный тап по фигуре вызывал `hapticPick()` дважды.
+- **Стало:**
+  - **Запрет масштабирования и защита от зависания ввода:** `touch-action: manipulation` на `html, body, button, input, label` и `.modal-backdrop`, `touch-action: none` на `.board-frame`, `.board`, `.cell`, `.tray`, `.tray-slot`, `.loader-screen`, `touch-action: pan-y` на скроллируемых карточках/списках; обработчики Safari `gesturestart`/`gesturechange`/`gestureend`, мультитач `touchstart`/`touchmove`, fallback `touchend` (`320ms`) и `dblclick`; подписка на `window.visualViewport.resize` для сброса `cachedBoardMetrics` и ресайза canvas; очистка застрявшего `dragState` на `touchcancel`.
+  - **Вибрация Android + iOS 18+ Safari + Capacitor 9 (`src/platform/nativeBridge.ts`):** добавлены режимы `hapticsMode` (`native` / `web-vibrate` / `ios-switch` / `unsupported`); для iOS 18+ Safari реализован безопасный off-screen прокси `<input type="checkbox" switch>` + `<label>` (`.sr-haptic-proxy`, без inline-стилей, `stopPropagation()`), дающий настоящий тактильный отклик Taptic Engine при действиях игрока; подняты минимальные длительности Android (`snapPreview: 10ms`, `place/preview: 20ms`); в `main.ts` убрано дублирование `hapticPick()`, разделены `hapticPlace()` и `hapticClear()`, добавлена задержка `65ms` перед `hapticTrayRefill()`, а статус в «Настройках» показывает `'Включена (для телефона)'` на desktop без `navigator.vibrate`.
+  - **Тесты:** расширен `tests/haptics.test.ts` (**9 файлов, 45 тестов Vitest**).
+
 ## `1.4.3` — Автоматическая установка обновлений и кнопка только при выходе версии во время партии
 - **Было (`1.4.2`):** при каждом обнаруженном ожидающем Service Worker всплывала нижняя плашка `#update-toast`, а кнопка в «Настройках» не проверяла свежесть версии при открытии; при установке SW ресурсы кешировались без `{ cache: 'reload' }`.
 - **Стало:**

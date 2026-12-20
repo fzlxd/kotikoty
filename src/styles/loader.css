@@ -13,6 +13,7 @@
     calc(36px + var(--safe-bottom))
     calc(24px + var(--safe-left));
   background: linear-gradient(145deg, var(--bg-1) 0%, var(--bg-2) 52%, var(--bg-3) 100%);
+  touch-action: none;
   transition: opacity 0.42s ease, transform 0.42s ease;
 }
 

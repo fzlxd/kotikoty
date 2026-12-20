@@ -71,8 +71,9 @@ index.html
 - Защита от мультитача (`if (dragState) return`).
 - Нативная тактильная отдача через `src/platform/nativeBridge.ts` с простым переключателем **Вкл / Выкл** (`.toy-switch`, `kotikoty_haptics_enabled_v1`), анти-усталостным троттлингом `>= 28ms` и чёткими паттернами:
   - iOS / Android (Capacitor 9): `@capacitor/haptics` (`selectionChanged`, `ImpactStyle.Light/Medium/Heavy`, `NotificationType.Success/Warning/Error`);
-  - Android Web / PWA: `navigator.vibrate` (полноценные длительности без ослабляющего ползунка);
-  - iOS Safari / desktop: безопасный no-op (Apple блокирует программную веб-вибрацию в браузере).
+  - Android Web / PWA: `navigator.vibrate` (`snapPreview: 10ms`, `place/preview: 20ms`, паттерны очисток/комбо);
+  - iOS 18+ Safari: безопасный off-screen прокси `<input type="checkbox" switch>` + `<label>` (`.sr-haptic-proxy`, `stopPropagation()`, без inline-стилей) для тактильного отклика Taptic Engine при синхронных жестах игрока; на старых iOS и desktop без `navigator.vibrate` — безопасный no-op (на desktop статус `'Включена (для телефона)'`).
+  - Разнесение событий в `main.ts`: `hapticPlace()` вызывается только на ходах без очистки (не перебивает `hapticClear()`), `hapticTrayRefill()` задержан на `65ms`, тап по фигуре не дублирует `hapticPick()`.
   События: `hapticUiTap`, `hapticPick`, `hapticSnapPreview`, `hapticPlace`, `hapticClear(lines, combo)` (синхронно со всплеском пузыриков `205ms` и отдачей поля), `hapticAllClear`, `hapticNewRecord`, `hapticTrayRefill`, `hapticInvalid`, `hapticGameOver`, `hapticPreview`.
 - **Оптимизация анимаций для мобильных GPU (`v1.3.0`):** предрендеренный спрайт радужного мыльного пузырика `96×96` (убрано создание `LinearGradient` на каждый пузырик/кольцо в кадре), полностью убраны `backdrop-filter: blur(...)` и поклеточный `filter: drop-shadow(...)`, добавлен `contain: layout style` на `.board-frame` и `.tray`, анимация фоновых `.orb` отключена на touch-устройствах (`pointer: coarse`) и при `prefers-reduced-motion`.
 - Приоритет `Escape`: смена имени → «Таблица лидеров» → «Настройки» → активное перетаскивание → выбранная фигура.
@@ -117,7 +118,9 @@ index.html
   - Синхронизация запускается при открытии «Таблицы лидеров», на `Game Over`, при новом рекорде (троттлинг `>= 8 с`) и при смене имени/котика. При отсутствии сети игра мгновенно показывает локальный подписанный рейтинг.
 - **Фильтр нецензурной лексики (`src/core/profanity.ts`):** чистый общий модуль для клиента и сервера — маскирование безопасных слов (защита от ложных срабатываний Сканторпа), транслитерация гомоглифов/leetspeak в обе стороны (Cyrillic ↔ Latin), склейка разнесённых букв (`х у й`), схлопывание повторов (`хуууй`) и точная проверка коротких слов.
 
-## Кроссбраузерность и совместимость устройств (`v1.4.2`)
+## Кроссбраузерность и совместимость устройств (`v1.4.2–v1.4.4`)
+
+- Блокировка double-tap/pinch зума и пост-зум зависаний (`v1.4.4`): `touch-action: manipulation` на `html, body, button, input, label` и `.modal-backdrop`, `touch-action: none` на `.board-frame`/`.board`/`.cell`/`.tray`/`.tray-slot`/`.loader-screen`, `touch-action: pan-y` на скроллируемых карточках/списках, Safari `gesture*` / multi-touch / `touchend (320ms)` / `dblclick` guards, подписка на `visualViewport.resize` и сброс `dragState` на `touchcancel`.
 
 - `vh`-фолбеки перед каждым `dvh` (`@supports (height: 100dvh)`) для старых iOS Safari (< 15.4) и Android WebView.
 - `button, input { font-family: inherit; }`, стандартный `font-weight: 800`, `font-size: 16px` на `#player-name-input` (исключает автозум в iOS Safari).
