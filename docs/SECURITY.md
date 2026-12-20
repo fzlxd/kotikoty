@@ -1,29 +1,28 @@
-# Безопасность и целостность данных
+# Безопасность и целостность данных (`v1.0.0`)
 
 ## 1. HTTP-заголовки и CSP (`vercel.json`)
 
 - `Content-Security-Policy`:
-  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`
-- В `index.html` нет ни одного inline-скрипта, inline-обработчика событий или inline-атрибута `style="..."`.
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`
+- В собранном `dist/index.html` нет ни одного inline-скрипта, inline-обработчика событий или inline-атрибута `style="..."`.
 - Дополнительно включены `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+- В `capacitor.config.ts` для Android отключён mixed content (`allowMixedContent: false`), для iOS ограничена навигация (`limitsNavigationsToAppBoundDomains: true`).
 
 ## 2. Защита от XSS
 
-- Вся динамическая отрисовка в `src/js/ui.js` (строки «Таблицы лидеров», плитки котиков, попапы очков, верхние баннеры) выполняется строго через `document.createElement` + `textContent` / `replaceChildren` — шаблонный `innerHTML` с пользовательскими строками полностью устранён.
-- Функция `sanitizePlayerName` в `src/js/storage.js` дополнительно очищает введённый ник от управляющих символов, zero-width/bidi-символов подмены, `< > " ' \`` и ограничивает длину до `18` символов.
+- Вся динамическая отрисовка в `src/ui/renderer.ts` (строки «Таблицы лидеров», плитки котиков, попапы очков, верхние баннеры) выполняется строго через `document.createElement` + `textContent` / `replaceChildren` — `innerHTML` отсутствует полностью.
+- Функция `sanitizePlayerName` в `src/platform/storage.ts` очищает ник от управляющих символов, zero-width/bidi-символов подмены, `< > " ' \`` и ограничивает длину до `18` символов.
 
-## 3. Защита локального рейтинга и счёта (`src/js/integrity.js`)
+## 3. Защита локального рейтинга и счёта (`src/core/integrity.ts`)
 
-- Все записи `kotikoty_leaderboard_v2` и `kotikoty_best_v2` оборачиваются в подписанный конверт `{ v: 2, data, sig }` с солёной двунаправленной контрольной суммой по каноническому JSON.
-- При загрузке проверяются:
-  - версия и наличие подписи;
-  - совпадение контрольной суммы (случайная или ручная правка очков в `localStorage` отклоняется и сбрасывается в безопасное состояние);
-  - инварианты типов и диапазонов (`0 <= score <= 500000`, `0 <= maxCombo <= 200`, непустое безопасное имя, допустимый индекс аватара).
-- Внутри `main.js` работает авторитетный журнал партии `createRunLedger()`, который независимо пересчитывает очки по официальным формулам правил на каждом ходе (постановка, очистка линий, `All Clear`), исключая рассинхронизацию.
-- Глобальные ссылки в `window` отсутствуют — состояние полностью инкапсулировано в ES-модуле.
+- Записи `kotikoty_leaderboard_v2` и `kotikoty_best_v2` оборачиваются в подписанный конверт `{ v: 2, data, sig }` с солёной двунаправленной контрольной суммой по каноническому JSON.
+- При загрузке проверяются версия, подпись и инварианты диапазонов (`0 <= score <= 500000`, `0 <= maxCombo <= 200`, допустимое имя и индекс аватара). Подделанные данные автоматически сбрасываются.
+- Внутри `src/main.ts` работает авторитетный журнал партии `createRunLedger()`, независимо пересчитывающий очки по формулам `src/core/rules.ts`.
+- Все 14 ключевых инвариантов покрыты автотестами Vitest (`tests/`).
+- Глобальные переменные в `window` отсутствуют.
 
 ## 4. Честные границы клиентской безопасности
 
-Так как игра работает полностью на стороне браузера без бэкенда, клиентская подпись и `runLedger` защищают от случайного повреждения данных, XSS, инъекций и простых правок `localStorage`, но **не могут** гарантировать абсолютную защиту от целенаправленной модификации JS-кода в DevTools.
+Так как игра работает полностью локально без бэкенда, клиентская подпись и `runLedger` защищают от случайных сбоев, XSS, инъекций и простых правок `localStorage`, но **не могут** гарантировать абсолютную защиту от целенаправленной модификации JS-кода в DevTools.
 
-Если в будущем понадобится глобальная онлайн-таблица лидеров между разными устройствами, нужно вынести авторитетную проверку ходов и сохранение рекордов на сервер (например, Vercel Functions + Postgres с подписанным журналом ходов и rate limiting).
+Для будущей глобальной онлайн-таблицы лидеров потребуется серверная валидация ходов и сохранение рекордов на стороне сервера (например, Vercel Functions + Postgres, Supabase или Game Center / Play Games Services).

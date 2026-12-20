@@ -1,0 +1,44 @@
+# kotikoty
+
+Уютный пазл `8×8` в стиле Block Blast с пастельными 3D-котиками, комбо-баннерами, прозрачными мыльными пузыриками, выровненным звуком и локальной таблицей лидеров.
+
+- **Версия:** `v1.0.0` (единый стандарт [SemVer](docs/VERSIONING.md))
+- **Живая версия:** [https://kotikoty.vercel.app](https://kotikoty.vercel.app)
+- **Релизы:** [GitHub Releases](https://github.com/fzlxd/kotikoty/releases)
+
+## Возможности
+- Поле `8×8`, 37 невращающихся фигур, адаптивный баланс и спасение на плотных досках (`src/core/balance.ts`).
+- Глянцевый диагональный блеск на **только** очищаемых плитках, схождение от краёв к центру с прозрачными мыльными пузыриками и всплывающими очками `+N` в центре фигуры.
+- Большие верхние баннеры (`Круто!`, `Мурр-классно!`, `Мяутильно!`, `Пушисто круто!`, `Мяувосхитительно!`, `Котолегенда!`, `Идеальная очистка!`, `Новый рекорд!`).
+- **Выровненный звук:** единая перцептивная кривая громкости `pow(v, 1.5)` для музыки и всех SFX (`0% = тишина`, `1% = -60 dB`, `50% = -9.03 dB`, `100% = 0 dB`) + DSP-нормализация `place.wav` и шина с `DynamicsCompressorNode`.
+- **PWA и готовность к App Store / Google Play:** `manifest.webmanifest`, иконки `192/512` и `apple-touch-icon`, `safe-area-inset-*` под Dynamic Island / home indicator, адаптация под iPhone SE, iPhone 15/16, iPhone Pro Max, iPad, landscape и desktop, а также мост **Capacitor 8** (`@capacitor/haptics`, `@capacitor/status-bar`, `@capacitor/splash-screen`).
+- Безопасность: строгий `Content-Security-Policy` (включая `manifest-src 'self'`), нулевой `innerHTML`, санитизация имён, подписанный конверт `localStorage` и авторитетный `runLedger`.
+
+## Почему такой стек
+- **TypeScript (`strict`)** — ловит ошибки логики и типов до сборки, упрощает рефакторинг и развитие игры.
+- **Vite 8** — мгновенный dev-сервер и компактный бандл (`base: './'` одинаково работает на Vercel и внутри iOS/Android WebView).
+- **Vitest** — быстрые модульные тесты правил, баланса, кривой громкости и защиты целостности.
+- **Capacitor 8** — позволяет упаковать тот же `dist/` в нативные приложения iOS (Swift Package Manager) и Android с тактильной отдачей, нативным splash-экраном и статус-баром без переписывания игры.
+
+## Команды
+```bash
+npm install          # установить зависимости
+npm run dev          # локальный сервер разработки
+npm run typecheck    # проверка типов TypeScript
+npm run test:ci      # автотесты Vitest
+npm run build        # production-сборка в dist/
+npm run preview      # локальный предпросмотр dist/
+npm run cap:sync     # сборка + синхронизация с Capacitor (после cap add ios/android)
+```
+
+## Структура проекта
+- `index.html` — точка входа с PWA/Apple мета-тегами и разметкой экранов.
+- `public/` — статические ресурсы (`assets/audio`, `assets/images/cats`, `icons`, `manifest.webmanifest`).
+- `src/types/` — общие TypeScript-типы.
+- `src/core/` — чистая игровая логика (`constants`, `rules`, `balance`, `integrity`).
+- `src/platform/` — платформенный слой (`storage`, `nativeBridge`).
+- `src/engine/` — аудио, частицы/мыльные пузырики и загрузчик (`audio`, `fx`, `preloader`).
+- `src/ui/` — чистый DOM-рендерер (`renderer`).
+- `src/styles/` — модульные стили, токены, анимации и responsive-адаптация под Apple/Android/Desktop.
+- `tests/` — Vitest unit-тесты.
+- `docs/` — подробная документация: [README](docs/README.md), [GAME_DESIGN](docs/GAME_DESIGN.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [SECURITY](docs/SECURITY.md), [VERSIONING](docs/VERSIONING.md), [MOBILE_ROADMAP](docs/MOBILE_ROADMAP.md), [CHANGELOG](docs/CHANGELOG.md).

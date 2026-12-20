@@ -1,65 +1,75 @@
-# kotikoty
+# kotikoty — документация (`v1.0.0`)
 
-Пазл-игра в стиле Block Blast (поле `8×8`) с пастельными 3D-котиками, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, озвучкой, онбордингом игрока и локальной таблицей лидеров.
+Пазл-игра в стиле Block Blast (поле `8×8`) с пастельными 3D-котиками, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, выровненным звуком, онбордингом игрока и локальной таблицей лидеров.
 
 ## Структура проекта
 
 ```text
 kotikoty/
-├── index.html                  # Разметка приложения (без inline-скриптов и inline-стилей)
-├── vercel.json                 # Заголовки безопасности (CSP и др.) и кеширование на Vercel
-├── assets/
-│   ├── audio/
-│   │   ├── bgm.mp3             # Фоновая музыка (бесшовный луп)
-│   │   ├── place.wav           # Звук постановки котиков
-│   │   └── raw/                # Исходные записи (.m4a, не выгружаются на прод)
-│   └── images/
-│       └── cats/               # 5 спрайтов котиков (grey, orange, black, blue, lavender)
+├── index.html                  # Точка входа с PWA/Apple мета-тегами и разметкой
+├── package.json                # Единый источник версии (1.0.0), скрипты и зависимости
+├── tsconfig.json               # Строгий TypeScript-конфиг
+├── vite.config.ts              # Vite 8 (base: './', __APP_VERSION__) + Vitest
+├── capacitor.config.ts         # Конфиг Capacitor 8 для iOS (SPM) и Android
+├── vercel.json                 # Сборка Vite, CSP/заголовки безопасности и кеширование
+├── public/
+│   ├── manifest.webmanifest    # Манифест PWA (portrait, standalone, #f2ebff)
+│   ├── icons/                  # icon-192.png, icon-512.png, apple-touch-icon.png
+│   └── assets/
+│       ├── audio/
+│       │   ├── bgm.mp3         # Фоновая музыка (-18.42 dBFS active RMS)
+│       │   └── place.wav       # Нормализованный звук постановки (-18.29 dBFS active RMS)
+│       └── images/cats/        # 5 спрайтов котиков (grey, orange, black, blue, lavender)
 ├── src/
-│   ├── styles/
-│   │   ├── tokens.css          # Палитра, CSS-переменные, фон и базовый каркас
-│   │   ├── board.css           # HUD, поле, блеск, схождение, попапы очков и верхние баннеры
-│   │   ├── tray.css            # Лоток фигур, drag-слой и полноэкранный bubble-canvas
-│   │   ├── modals.css          # Модалки (имя, таблица лидеров, настройки, game over)
-│   │   ├── loader.css          # Экран загрузки с двумя бегущими котиками
-│   │   └── responsive.css      # Адаптация под узкие и низкие экраны
-│   └── js/
-│       ├── constants.js        # Константы, каталог фигур, палитры, тексты баннеров
-│       ├── rules.js            # Чистые правила игры, формулы очков, группировка очисток
-│       ├── balance.js          # Адаптивный генератор троек фигур и проверка проходимости
-│       ├── integrity.js        # Контроль целостности localStorage и игровой журнал (ledger)
-│       ├── storage.js          # Санитизация имени, миграция и хранение рекордов/настроек
-│       ├── audio.js            # Web Audio API (BGM + place.wav + синтезированные SFX)
-│       ├── fx.js               # Два canvas: искры поля и прозрачные мыльные пузырики
-│       ├── ui.js               # Безопасный DOM-рендер (textContent), попапы, баннеры, твин счёта
-│       ├── preloader.js        # Взвешенная реальная предзагрузка картинок, звука и шрифтов
-│       └── main.js             # Инициализация и оркестрация игры (ES-модуль, без глобалов)
+│   ├── main.ts                 # Оркестратор, состояние партии, ввод, импорт CSS
+│   ├── vite-env.d.ts           # Типы Vite и __APP_VERSION__
+│   ├── types/game.ts           # Общие интерфейсы и типы
+│   ├── core/                   # Чистая платформо-независимая логика
+│   │   ├── constants.ts        # Константы, 37 фигур, палитры, тексты баннеров
+│   │   ├── rules.ts            # Правила игры, очки, группировка очисток, баннеры
+│   │   ├── balance.ts          # Адаптивный генератор троек и проверка проходимости
+│   │   └── integrity.ts        # Подписанный конверт localStorage и runLedger
+│   ├── platform/               # Граница Web ↔ Native
+│   │   ├── storage.ts          # Санитизация имени, миграция и хранение рекордов/настроек
+│   │   └── nativeBridge.ts     # Фасад Capacitor 8 (Haptics, StatusBar, SplashScreen)
+│   ├── engine/                 # Движок эффектов, аудио и загрузки
+│   │   ├── audio.ts            # Кривая pow(v, 1.5), SFX-шина с компрессором, BGM/SFX
+│   │   ├── fx.ts               # Два canvas: искры поля и прозрачные мыльные пузырики
+│   │   └── preloader.ts        # Взвешенная предзагрузка картинок, звука и шрифтов
+│   ├── ui/renderer.ts          # Безопасный DOM-рендер (textContent), попапы, баннеры
+│   └── styles/                 # tokens, board, tray, modals, loader, responsive
+├── tests/                      # Vitest-тесты (rules, balance, integrity, audio)
 └── docs/
     ├── README.md               # Навигация и соглашения проекта
     ├── GAME_DESIGN.md          # Правила, баланс, очки, комбо-баннеры и Game Over
-    ├── ARCHITECTURE.md         # Архитектура модулей, CSS-слоёв, анимаций и звука
+    ├── ARCHITECTURE.md         # Слои модулей, CSS, safe-area, анимации и звук
     ├── SECURITY.md             # Модель угроз, CSP, защита от XSS и целостность данных
-    └── CHANGELOG.md            # История изменений (что было → что стало)
+    ├── VERSIONING.md           # Правила SemVer, тегов, релизов Web/App Store/Google Play
+    ├── MOBILE_ROADMAP.md       # Подготовка и публикация в App Store и Google Play
+    └── CHANGELOG.md            # История изменений (было → стало)
 ```
 
 ## Соглашения по коду и именованию
 
-- Папки и файлы кода: `kebab-case` (`tokens.css`, `preloader.js`).
+- Папки и файлы кода: `kebab-case` для CSS (`responsive.css`) и `camelCase` для TS (`nativeBridge.ts`).
 - Документация: `UPPER_SNAKE_CASE.md` в папке `docs/`.
-- JS: `camelCase` для функций и переменных, `UPPER_SNAKE_CASE` для констант, строгие ES-модули без глобальных переменных в `window`.
-- CSS: классы, ID и custom properties в `kebab-case`.
+- TypeScript: строгий режим (`strict: true`, `noUnusedLocals`, `noUnusedParameters`), никаких глобальных переменных в `window`, внутренние хелперы не экспортируются без нужды.
 - Безопасность DOM: никаких шаблонных `innerHTML` с пользовательскими строками — только `createElement` + `textContent`.
+- Версионирование: строго по [VERSIONING.md](VERSIONING.md), единственный источник правды — `package.json` (`"version"`).
 
 ## Локальный запуск
 
-Поскольку используются ES-модули (`<script type="module">`), открывайте игру через локальный HTTP-сервер:
-
 ```bash
-python3 -m http.server 4173 --bind 127.0.0.1
+npm install
+npm run dev
 ```
 
-Затем откройте `http://127.0.0.1:4173/`.
+Проверки и production-сборка:
+
+```bash
+npm run typecheck && npm run test:ci && npm run build
+```
 
 ## Правило сопровождения документации
 
-При любом изменении механик, баланса, визуальных эффектов, безопасности или структуры папок необходимо обновлять соответствующие файлы в `docs/` и добавлять запись в [CHANGELOG.md](CHANGELOG.md) в формате «было → стало».
+При любом изменении механик, баланса, визуальных эффектов, безопасности, архитектуры или версии необходимо обновлять соответствующие файлы в `docs/` и добавлять запись в [CHANGELOG.md](CHANGELOG.md) в формате «было → стало».

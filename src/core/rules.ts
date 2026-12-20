@@ -1,14 +1,24 @@
-import { ALL_CLEAR_BONUS, GRID_SIZE, SINGLE_CLEAR_WORDS, TOP_BANNERS } from './constants.js';
+import type {
+  CelebrationBanner,
+  CelebrationResult,
+  ClearGroup,
+  FullLines,
+  Grid,
+  GridCoord,
+  MoveScoring,
+  ShapeMatrix,
+} from '../types/game';
+import { ALL_CLEAR_BONUS, GRID_SIZE, SINGLE_CLEAR_WORDS, TOP_BANNERS } from './constants';
 
-export function createEmptyGrid() {
-  return Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+export function createEmptyGrid(): Grid {
+  return Array.from({ length: GRID_SIZE }, () => Array<number | null>(GRID_SIZE).fill(null));
 }
 
-export function cloneGrid(src) {
+export function cloneGrid(src: Grid): Grid {
   return src.map((row) => row.slice());
 }
 
-export function canPlace(matrix, startRow, startCol, targetGrid) {
+export function canPlace(matrix: ShapeMatrix, startRow: number, startCol: number, targetGrid: Grid): boolean {
   for (let r = 0; r < matrix.length; r++) {
     for (let c = 0; c < matrix[r].length; c++) {
       if (!matrix[r][c]) continue;
@@ -21,7 +31,7 @@ export function canPlace(matrix, startRow, startCol, targetGrid) {
   return true;
 }
 
-export function findFirstFit(matrix, targetGrid) {
+function findFirstFit(matrix: ShapeMatrix, targetGrid: Grid): { row: number; col: number } | null {
   const rows = matrix.length;
   const cols = matrix[0].length;
   for (let r = 0; r <= GRID_SIZE - rows; r++) {
@@ -32,13 +42,13 @@ export function findFirstFit(matrix, targetGrid) {
   return null;
 }
 
-export function canFitAnywhere(matrix, targetGrid) {
+export function canFitAnywhere(matrix: ShapeMatrix, targetGrid: Grid): boolean {
   return findFirstFit(matrix, targetGrid) !== null;
 }
 
-export function getFullLines(targetGrid) {
-  const rows = [];
-  const cols = [];
+export function getFullLines(targetGrid: Grid): FullLines {
+  const rows: number[] = [];
+  const cols: number[] = [];
   for (let r = 0; r < GRID_SIZE; r++) {
     let full = true;
     for (let c = 0; c < GRID_SIZE; c++) {
@@ -62,7 +72,7 @@ export function getFullLines(targetGrid) {
   return { rows, cols };
 }
 
-export function getPreviewClears(grid, matrix, startRow, startCol) {
+export function getPreviewClears(grid: Grid, matrix: ShapeMatrix, startRow: number, startCol: number): FullLines {
   const sim = cloneGrid(grid);
   for (let r = 0; r < matrix.length; r++) {
     for (let c = 0; c < matrix[r].length; c++) {
@@ -72,7 +82,7 @@ export function getPreviewClears(grid, matrix, startRow, startCol) {
   return getFullLines(sim);
 }
 
-export function getShapeSize(matrix) {
+export function getShapeSize(matrix: ShapeMatrix): number {
   let count = 0;
   for (let r = 0; r < matrix.length; r++) {
     for (let c = 0; c < matrix[r].length; c++) {
@@ -82,7 +92,7 @@ export function getShapeSize(matrix) {
   return count;
 }
 
-export function getBoardOccupancy(targetGrid) {
+export function getBoardOccupancy(targetGrid: Grid): number {
   let filled = 0;
   for (let r = 0; r < GRID_SIZE; r++) {
     for (let c = 0; c < GRID_SIZE; c++) {
@@ -92,7 +102,13 @@ export function getBoardOccupancy(targetGrid) {
   return filled / (GRID_SIZE * GRID_SIZE);
 }
 
-export function applyMatrixToGrid(targetGrid, matrix, startRow, startCol, color) {
+export function applyMatrixToGrid(
+  targetGrid: Grid,
+  matrix: ShapeMatrix,
+  startRow: number,
+  startCol: number,
+  color: number,
+): number {
   for (let r = 0; r < matrix.length; r++) {
     for (let c = 0; c < matrix[r].length; c++) {
       if (matrix[r][c]) targetGrid[startRow + r][startCol + c] = color;
@@ -106,10 +122,10 @@ export function applyMatrixToGrid(targetGrid, matrix, startRow, startCol, color)
   return rows.length + cols.length;
 }
 
-export function computeClearGroups(rows, cols) {
-  const groups = [];
+export function computeClearGroups(rows: readonly number[], cols: readonly number[]): ClearGroup[] {
+  const groups: ClearGroup[] = [];
   if (rows.length > 0 && cols.length > 0) {
-    const cellMap = new Map();
+    const cellMap = new Map<string, GridCoord>();
     rows.forEach((r) => {
       for (let c = 0; c < GRID_SIZE; c++) cellMap.set(`${r},${c}`, { r, c });
     });
@@ -124,14 +140,14 @@ export function computeClearGroups(rows, cols) {
 
   if (rows.length > 0) {
     const sorted = rows.slice().sort((a, b) => a - b);
-    const clusters = [[sorted[0]]];
+    const clusters: number[][] = [[sorted[0]]];
     for (let i = 1; i < sorted.length; i++) {
       const last = clusters[clusters.length - 1];
       if (sorted[i] === last[last.length - 1] + 1) last.push(sorted[i]);
       else clusters.push([sorted[i]]);
     }
     for (const cluster of clusters) {
-      const cells = [];
+      const cells: GridCoord[] = [];
       cluster.forEach((r) => {
         for (let c = 0; c < GRID_SIZE; c++) cells.push({ r, c });
       });
@@ -143,14 +159,14 @@ export function computeClearGroups(rows, cols) {
 
   if (cols.length > 0) {
     const sorted = cols.slice().sort((a, b) => a - b);
-    const clusters = [[sorted[0]]];
+    const clusters: number[][] = [[sorted[0]]];
     for (let i = 1; i < sorted.length; i++) {
       const last = clusters[clusters.length - 1];
       if (sorted[i] === last[last.length - 1] + 1) last.push(sorted[i]);
       else clusters.push([sorted[i]]);
     }
     for (const cluster of clusters) {
-      const cells = [];
+      const cells: GridCoord[] = [];
       cluster.forEach((c) => {
         for (let r = 0; r < GRID_SIZE; r++) cells.push({ r, c });
       });
@@ -161,7 +177,17 @@ export function computeClearGroups(rows, cols) {
   return groups;
 }
 
-export function calculateMoveScoring({ placedCount, linesCleared, combo, isAllClear = false }) {
+export function calculateMoveScoring({
+  placedCount,
+  linesCleared,
+  combo,
+  isAllClear = false,
+}: {
+  placedCount: number;
+  linesCleared: number;
+  combo: number;
+  isAllClear?: boolean;
+}): MoveScoring {
   const safePlaced = Math.max(0, Math.round(placedCount));
   const safeLines = Math.max(0, Math.round(linesCleared));
   const safeCombo = safeLines > 0 ? Math.max(1, Math.round(combo)) : 0;
@@ -175,7 +201,15 @@ export function calculateMoveScoring({ placedCount, linesCleared, combo, isAllCl
   };
 }
 
-export function resolveCelebration({ linesCleared, combo, singleWordIdx = 0 }) {
+export function resolveCelebration({
+  linesCleared,
+  combo,
+  singleWordIdx = 0,
+}: {
+  linesCleared: number;
+  combo: number;
+  singleWordIdx?: number;
+}): CelebrationResult {
   const lineDescriptor = linesCleared === 2 ? 'Двойная линия'
     : linesCleared === 3 ? 'Тройная линия'
       : linesCleared === 4 ? '4 линии разом'
@@ -194,12 +228,12 @@ export function resolveCelebration({ linesCleared, combo, singleWordIdx = 0 }) {
             ? `Комбо ×${combo}`
             : '';
 
-  const smallTier = (linesCleared >= 4 || combo >= 5) ? 'mega'
+  const smallTier: CelebrationResult['smallTier'] = (linesCleared >= 4 || combo >= 5) ? 'mega'
     : (linesCleared === 3 || combo >= 3) ? '3'
       : (linesCleared === 2 || combo === 2) ? '2'
         : '1';
 
-  let banner = null;
+  let banner: CelebrationBanner | null = null;
   if (linesCleared >= 5) {
     banner = {
       title: TOP_BANNERS.ULTRA.title,

@@ -1,23 +1,26 @@
+import type { AudioSettings, LeaderboardEntry } from '../types/game';
 import {
   CAT_PALETTES,
+  DEFAULT_MUSIC_VOL,
+  DEFAULT_SFX_VOL,
   MAX_PLAUSIBLE_COMBO,
   MAX_PLAUSIBLE_SCORE,
   MAX_PLAYER_NAME_LENGTH,
   STARTER_LEADERBOARD,
   STORAGE_KEYS,
-} from './constants.js';
+} from '../core/constants';
 import {
   isValidComboNumber,
   isValidScoreNumber,
   unwrapSignedPayload,
   wrapSignedPayload,
-} from './integrity.js';
+} from '../core/integrity';
 
-export function clamp01(val) {
+export function clamp01(val: number): number {
   return Math.max(0, Math.min(1, Number.isFinite(val) ? val : 0));
 }
 
-export function readStorageString(key, fallback = '') {
+function readStorageString(key: string, fallback = ''): string {
   try {
     const val = localStorage.getItem(key);
     return val === null ? fallback : val;
@@ -26,7 +29,7 @@ export function readStorageString(key, fallback = '') {
   }
 }
 
-export function writeStorageString(key, value) {
+function writeStorageString(key: string, value: string | number): void {
   try {
     localStorage.setItem(key, String(value));
   } catch {
@@ -34,21 +37,21 @@ export function writeStorageString(key, value) {
   }
 }
 
-export function readStorageNumber(key, fallback) {
+function readStorageNumber(key: string, fallback: number): number {
   const raw = readStorageString(key, '');
   if (raw === '') return fallback;
   const val = Number(raw);
   return Number.isFinite(val) && val >= 0 ? val : fallback;
 }
 
-export function readStorageBool(key, fallback) {
+function readStorageBool(key: string, fallback: boolean): boolean {
   const val = readStorageString(key, '');
   if (val === '') return fallback;
   return val === 'true';
 }
 
 // Strips control chars, zero-width spoofing chars, and HTML/markup characters
-export function sanitizePlayerName(raw) {
+export function sanitizePlayerName(raw: unknown): string {
   return String(raw || '')
     .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '')
     .replace(/[<>"'`]/g, '')
@@ -57,7 +60,7 @@ export function sanitizePlayerName(raw) {
     .slice(0, MAX_PLAYER_NAME_LENGTH);
 }
 
-export function avatarForName(name) {
+function avatarForName(name: string): number {
   let hash = 0;
   const s = String(name || 'cat');
   for (let i = 0; i < s.length; i++) {
@@ -66,45 +69,52 @@ export function avatarForName(name) {
   return Math.abs(hash) % CAT_PALETTES.length;
 }
 
-function normalizeLeaderboardEntry(item) {
-  if (!item || typeof item !== 'object' || typeof item.name !== 'string') return null;
-  const cleanName = sanitizePlayerName(item.name);
-  const rawScore = Number(item.score);
-  const rawCombo = Number(item.maxCombo) || 0;
+function normalizeLeaderboardEntry(item: unknown): LeaderboardEntry | null {
+  if (!item || typeof item !== 'object') return null;
+  const rec = item as Record<string, unknown>;
+  if (typeof rec.name !== 'string') return null;
+  const cleanName = sanitizePlayerName(rec.name);
+  const rawScore = Number(rec.score);
+  const rawCombo = Number(rec.maxCombo) || 0;
   if (!cleanName) return null;
   if (!isValidScoreNumber(Math.round(rawScore)) || !isValidComboNumber(Math.round(rawCombo))) return null;
+  const avatarNum = typeof rec.avatar === 'number' ? rec.avatar : NaN;
   return {
     name: cleanName,
     score: Math.max(0, Math.min(MAX_PLAUSIBLE_SCORE, Math.round(rawScore))),
     maxCombo: Math.max(0, Math.min(MAX_PLAUSIBLE_COMBO, Math.round(rawCombo))),
-    avatar: Number.isInteger(item.avatar) && item.avatar >= 0 && item.avatar < CAT_PALETTES.length
-      ? item.avatar
+    avatar: Number.isInteger(avatarNum) && avatarNum >= 0 && avatarNum < CAT_PALETTES.length
+      ? avatarNum
       : avatarForName(cleanName),
-    seeded: Boolean(item.seeded),
+    seeded: Boolean(rec.seeded),
   };
 }
 
-function isValidLeaderboardArray(data) {
+function isValidLeaderboardArray(data: unknown): data is LeaderboardEntry[] {
   if (!Array.isArray(data) || data.length === 0 || data.length > 200) return false;
   return data.every((item) => normalizeLeaderboardEntry(item) !== null);
 }
 
-function sortLeaderboard(list) {
+function sortLeaderboard(list: readonly LeaderboardEntry[]): LeaderboardEntry[] {
   return list.slice().sort((a, b) => b.score - a.score || b.maxCombo - a.maxCombo || a.name.localeCompare(b.name, 'ru'));
 }
 
-export function saveLeaderboard(list) {
-  const clean = sortLeaderboard(list.map(normalizeLeaderboardEntry).filter(Boolean)).slice(0, 100);
+function saveLeaderboard(list: readonly LeaderboardEntry[]): LeaderboardEntry[] {
+  const clean = sortLeaderboard(
+    list.map(normalizeLeaderboardEntry).filter((item): item is LeaderboardEntry => item !== null),
+  ).slice(0, 100);
   writeStorageString(STORAGE_KEYS.LEADERBOARD, wrapSignedPayload(clean));
   return clean;
 }
 
-export function loadLeaderboard() {
+export function loadLeaderboard(): LeaderboardEntry[] {
   const signedRaw = readStorageString(STORAGE_KEYS.LEADERBOARD, '');
   if (signedRaw) {
-    const check = unwrapSignedPayload(signedRaw, isValidLeaderboardArray);
-    if (check.ok) {
-      return sortLeaderboard(check.data.map(normalizeLeaderboardEntry).filter(Boolean));
+    const check = unwrapSignedPayload<LeaderboardEntry[]>(signedRaw, isValidLeaderboardArray);
+    if (check.ok && check.data) {
+      return sortLeaderboard(
+        check.data.map(normalizeLeaderboardEntry).filter((item): item is LeaderboardEntry => item !== null),
+      );
     }
     // Tampered or malformed signed store -> reset safely to starter rivals
     const fresh = STARTER_LEADERBOARD.map((item) => ({ ...item }));
@@ -116,9 +126,11 @@ export function loadLeaderboard() {
   const legacyRaw = readStorageString(STORAGE_KEYS.LEGACY_LEADERBOARD, '');
   if (legacyRaw) {
     try {
-      const parsed = JSON.parse(legacyRaw);
+      const parsed: unknown = JSON.parse(legacyRaw);
       if (isValidLeaderboardArray(parsed)) {
-        const migrated = parsed.map(normalizeLeaderboardEntry).filter(Boolean);
+        const migrated = parsed
+          .map(normalizeLeaderboardEntry)
+          .filter((item): item is LeaderboardEntry => item !== null);
         return saveLeaderboard(migrated);
       }
     } catch {
@@ -131,11 +143,11 @@ export function loadLeaderboard() {
   return seeded;
 }
 
-export function loadBestScore() {
+export function loadBestScore(): number {
   const signedRaw = readStorageString(STORAGE_KEYS.BEST, '');
   if (signedRaw) {
-    const check = unwrapSignedPayload(signedRaw, (val) => isValidScoreNumber(val));
-    if (check.ok) return check.data;
+    const check = unwrapSignedPayload<number>(signedRaw, isValidScoreNumber);
+    if (check.ok && check.data !== null) return check.data;
     saveBestScore(0);
     return 0;
   }
@@ -145,29 +157,29 @@ export function loadBestScore() {
   return safe;
 }
 
-export function saveBestScore(value) {
+export function saveBestScore(value: number): number {
   const safe = Math.max(0, Math.min(MAX_PLAUSIBLE_SCORE, Math.round(Number(value) || 0)));
   writeStorageString(STORAGE_KEYS.BEST, wrapSignedPayload(safe));
   return safe;
 }
 
-export function loadPlayerName() {
+export function loadPlayerName(): string {
   return sanitizePlayerName(readStorageString(STORAGE_KEYS.PLAYER_NAME, ''));
 }
 
-export function savePlayerName(name) {
+export function savePlayerName(name: string): string {
   const clean = sanitizePlayerName(name);
   if (clean) writeStorageString(STORAGE_KEYS.PLAYER_NAME, clean);
   return clean;
 }
 
-export function getLeaderboardEntry(leaderboard, name) {
+export function getLeaderboardEntry(leaderboard: readonly LeaderboardEntry[], name: string): LeaderboardEntry | null {
   const key = sanitizePlayerName(name).toLowerCase();
   if (!key) return null;
   return leaderboard.find((item) => !item.seeded && item.name.toLowerCase() === key) || null;
 }
 
-export function getPlayerRank(leaderboard, name) {
+export function getPlayerRank(leaderboard: readonly LeaderboardEntry[], name: string): number | null {
   const key = sanitizePlayerName(name).toLowerCase();
   if (!key) return null;
   const sorted = sortLeaderboard(leaderboard);
@@ -175,9 +187,14 @@ export function getPlayerRank(leaderboard, name) {
   return idx === -1 ? null : idx + 1;
 }
 
-export function upsertPlayerScore(leaderboard, name, scoreVal, comboVal = 0) {
+export function upsertPlayerScore(
+  leaderboard: readonly LeaderboardEntry[],
+  name: string,
+  scoreVal: number,
+  comboVal = 0,
+): { leaderboard: LeaderboardEntry[]; entry: LeaderboardEntry | null } {
   const clean = sanitizePlayerName(name);
-  if (!clean) return { leaderboard, entry: null };
+  if (!clean) return { leaderboard: leaderboard.slice(), entry: null };
   const safeScore = Math.max(0, Math.min(MAX_PLAUSIBLE_SCORE, Math.round(Number(scoreVal) || 0)));
   const safeCombo = Math.max(0, Math.min(MAX_PLAUSIBLE_COMBO, Math.round(Number(comboVal) || 0)));
   const key = clean.toLowerCase();
@@ -201,17 +218,17 @@ export function upsertPlayerScore(leaderboard, name, scoreVal, comboVal = 0) {
   return { leaderboard: saved, entry: getLeaderboardEntry(saved, clean) };
 }
 
-export function loadAudioSettings() {
+export function loadAudioSettings(): AudioSettings {
   const legacySoundEnabled = readStorageBool(STORAGE_KEYS.LEGACY_SOUND, true);
-  const musicVol = clamp01(readStorageNumber(STORAGE_KEYS.MUSIC_VOL, legacySoundEnabled ? 0.55 : 0));
-  const sfxVol = clamp01(readStorageNumber(STORAGE_KEYS.SFX_VOL, legacySoundEnabled ? 0.85 : 0));
+  const musicVol = clamp01(readStorageNumber(STORAGE_KEYS.MUSIC_VOL, legacySoundEnabled ? DEFAULT_MUSIC_VOL : 0));
+  const sfxVol = clamp01(readStorageNumber(STORAGE_KEYS.SFX_VOL, legacySoundEnabled ? DEFAULT_SFX_VOL : 0));
   return { musicVol, sfxVol };
 }
 
-export function saveMusicVolume(vol) {
+export function saveMusicVolume(vol: number): void {
   writeStorageString(STORAGE_KEYS.MUSIC_VOL, clamp01(vol).toFixed(2));
 }
 
-export function saveSfxVolume(vol) {
+export function saveSfxVolume(vol: number): void {
   writeStorageString(STORAGE_KEYS.SFX_VOL, clamp01(vol).toFixed(2));
 }

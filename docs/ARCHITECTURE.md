@@ -1,58 +1,67 @@
-# Архитектура
+# Архитектура (`v1.0.0`)
 
-## Поток данных (ES-модули)
+## Слои модулей (TypeScript + Vite 8)
 
 ```text
 index.html
-  └── src/js/main.js (оркестратор, состояние партии, ввод)
-        ├── constants.js   (конфиг, каталог фигур, фразы, пути)
-        ├── rules.js       (чистая математика поля, очков и баннеров)
-        ├── balance.js     (генерация троек и проверка проходимости)
-        ├── integrity.js   (подписанный конверт localStorage + runLedger)
-        ├── storage.js     (санитизация, миграция и сохранение рекордов)
-        ├── audio.js       (Web Audio BGM + place.wav + SFX)
-        ├── fx.js          (canvas искр + canvas прозрачных пузыриков)
-        ├── ui.js          (безопасный DOM-рендер, попапы, баннеры, твин счёта)
-        └── preloader.js   (реальная взвешенная предзагрузка)
+  └── src/main.ts (оркестратор, состояние партии, ввод, импорт 6 CSS-слоёв)
+        ├── src/types/game.ts        (общие интерфейсы и типы)
+        ├── src/core/                (100% чистая логика, без DOM и Capacitor)
+        │     ├── constants.ts       (конфиг, 37 фигур, фразы, пути ./assets/...)
+        │     ├── rules.ts           (математика поля, очки, группы очисток, баннеры)
+        │     ├── balance.ts         (адаптивная генерация троек и спасение)
+        │     └── integrity.ts       (подписанный конверт localStorage + runLedger)
+        ├── src/platform/            (граница Web ↔ Capacitor Native)
+        │     ├── storage.ts         (санитизация, миграция и хранение рекордов/настроек)
+        │     └── nativeBridge.ts    (Haptics, StatusBar, SplashScreen + web fallback)
+        ├── src/engine/
+        │     ├── audio.ts           (BGM + place.wav + SFX-шина с компрессором)
+        │     ├── fx.ts              (canvas искр + canvas прозрачных пузыриков)
+        │     └── preloader.ts       (взвешенная предзагрузка ресурсов)
+        └── src/ui/renderer.ts       (безопасный DOM-рендер, попапы, баннеры, твин счёта)
 ```
 
-Ни один модуль не пишет данные в `window`. Все зависимости передаются явно через импорты и фабрики.
+Сборка Vite использует `base: './'`, поэтому одинаково корректно работает на Vercel CDN и внутри нативных `WKWebView` / Android `WebView` с Capacitor 8. Ни один модуль не пишет данные в `window`.
 
 ## Слои CSS (`src/styles/`)
 
-Подключаются напрямую в `index.html` в детерминированном порядке (без `@import`-водопадов):
+Импортируются в `src/main.ts` в строгом каскадном порядке (Vite объединяет их в один минифицированный CSS-файл без водопадов запросов):
 
-1. `tokens.css` — палитра, переменные, фон и `.app-shell`.
-2. `board.css` — HUD, поле `8×8`, глянцевый блеск `.cat-shine` / `.cat-glint`, GPU-анимация схождения `.cell.clearing`, попапы `#callouts-layer`, верхние баннеры `#banner-layer`.
+1. `tokens.css` — палитра, переменные `safe-area-inset-*`, блокировка rubber-band/callout на iOS, standalone-фикс `100vh`, каркас `.app-shell`.
+2. `board.css` — HUD, поле `8×8`, глянцевый блеск `.cat-shine` / `.cat-glint`, GPU-анимация схождения `.cell.clearing`, попапы `#callouts-layer`, верхние баннеры `#banner-layer` (внутри `.board-stage`, `top: -32px`, без перекрытия `.hud`).
 3. `tray.css` — лоток фигур (раздельные `.tray-spawn` и `.tray-return`), `#drag-layer` и `#bubble-canvas`.
-4. `modals.css` — единый пастельный стиль модалок: онбординг/смена имени, «Таблица лидеров», «Настройки», `Game Over`.
-5. `loader.css` — экран загрузки с двумя SVG-котиками.
-6. `responsive.css` — адаптивные брейкпоинты `max-height: 680px` и `max-width: 390px`.
+4. `modals.css` — единый пастельный стиль модалок с безопасными отступами `safe-area-inset-*` и строкой версии `.settings-version`.
+5. `loader.css` — экран загрузки с двумя SVG-котиками и безопасными отступами.
+6. `responsive.css` — брейкпоинты для iPad/планшетов (`>=700×900`), iPhone 15/16/Pro Max (`<=390px`), iPhone SE (`max-height: 680px`), компактного мобильного landscape (`max-height: 520px`).
 
 ## Анимационный конвейер
 
-- Все горячие анимации (`tileShineSweep`, `tileGlintTwinkle`, `clearConverge`, `floatCallout`, `bannerPop`, `bannerSheen`, `popIn`, `boardPop`, `boardMega`, `scoreBump`, `dragPickIn`) используют только GPU-дружественные `transform` и `opacity` (без анимации `filter` или геометрии).
-- `.cat-shine` имеет `overflow: hidden` и `border-radius: inherit`, чтобы луч света не выходил за подушечку плитки, в то время как сам `.cat-tile` остаётся `overflow: visible`, сохраняя выступающие ушки котиков.
-- Форма звезды `.cat-glint` вынесена на `::before` с `clip-path`, а `filter: drop-shadow` применён к родителю, чтобы ореол не срезался.
-- Во время `.cell.clearing` сдвигается только дочерний `.cat-tile` — пустая ячейка остаётся на месте и плавно раскрывается от краёв к центру. `z-index` управляется переменной `--clear-z`, чтобы крайние плитки естественно накрывали внутренние.
+- Горячие анимации (`tileShineSweep`, `tileGlintTwinkle`, `clearConverge`, `floatCallout`, `bannerPop`, `bannerSheen`, `popIn`, `boardPop`, `boardMega`, `scoreBump`, `dragPickIn`) используют только GPU-свойства `transform` и `opacity`.
+- `.cat-shine` имеет `overflow: hidden` и `border-radius: inherit`; `.cat-tile` остаётся `overflow: visible`, сохраняя выступающие ушки котиков.
+- Звезда `.cat-glint` вынесена на `::before` с `clip-path`, а `filter: drop-shadow` применён к родителю, чтобы ореол не срезался.
+- Во время `.cell.clearing` сдвигается только `.cat-tile` с глубиной `--clear-z` — ячейка остаётся пустой и раскрывается от краёв к центру.
 
-## Двойной Canvas FX (`src/js/fx.js`)
+## Двойной Canvas FX (`src/engine/fx.ts`)
 
 1. `#fx-canvas` (внутри `.board-frame`, `z-index: 8`): звёздные конфетти на `All Clear`.
-2. `#bubble-canvas` (на весь экран, `position: fixed`, `pointer-events: none`, `z-index: 90`):
-   - прозрачные мыльные пузырики с полым центром, вращающимся радужным ободком, нижним рефлексом, бликом и лопанием в кольцо с микрокаплями;
-   - мягкие кольца расхождения `centerRings` в центре очищенных фигур;
-   - пассивные всплески на `pointerdown` и интерполированный след на `pointermove` (лимит `MAX_BUBBLES = 150`, сброс на `pointerout` и фильтр скачков `> 240px` без нажатия).
+2. `#bubble-canvas` (на весь экран, `position: fixed`, `pointer-events: none`, `z-index: 90`): полые радужные мыльные пузырики, кольца расхождения `centerRings`, пассивные тап-всплески и интерполированный след указателя (`MAX_BUBBLES = 150`, сброс на `pointerout`, фильтр скачков `> 240px`).
 
-## Аудио (`src/js/audio.js`)
+## Аудиосистема (`src/engine/audio.ts`)
 
-- **BGM:** Web Audio API с обрезкой тихих краёв MP3 (`trimSilentEdges`) и 20ms косинусными фейдами для бесшовного лупа; fallback на `<audio>`.
-- **Постановка:** предзагруженный `assets/audio/place.wav` через `AudioBufferSourceNode` с fallback на `new Audio(...)`.
-- **Синтезированные SFX:** `pick`, `select`, `uiClick`, `invalid`, `trayRefill`, `clear` (с гармониками лопания пузыриков на `205ms`), `newBest`, `allClear`, `gameOver`.
+- **Единая кривая громкости `sliderToGain(vol)`:** `0` при `vol <= 0`, иначе `Math.pow(clamp01(vol), 1.5)`. Одинакова для музыки и всех SFX в Web Audio и `<audio>` fallback:
+  - `0%` → `0` (`-Inf dB`)
+  - `1%` → `0.001` (`-60.00 dB`)
+  - `50%` → `0.354` (`-9.03 dB`)
+  - `100%` → `1.0` (`0.00 dB`)
+- **Эталон громкости:** `public/assets/audio/bgm.mp3` (`-18.42 dBFS` active RMS, `-2.99 dBFS` peak).
+- **DSP-нормализация постановки:** `public/assets/audio/place.wav` нормализован через `ffmpeg` (`volume=14.0dB, alimiter=limit=0.69`) до `-18.29 dBFS` active RMS и `-3.22 dBFS` peak.
+- **SFX-шина:** `sfxPreBus` → `DynamicsCompressorNode(threshold: -6, knee: 4, ratio: 4, attack: 0.002, release: 0.08)` → `sfxMasterGain(sliderToGain(vol))` → `destination`. Все 12 SFX откалиброваны в Chrome `OfflineAudioContext` в диапазон `-19.35 … -18.27 dBFS` active RMS при пиках `<= -2.91 dBFS`.
+- Значение громкости по умолчанию для музыки и звуковых эффектов одинаковое: **`55%`**.
 
-## Управление и стек `Escape`
+## Управление, Haptics и стек `Escape`
 
-- Поддерживается drag-and-drop (мышь + тач с подъёмом `-76px`) и click-to-place.
-- `pointercancel` всегда отменяет драг (никогда не ставит фигуру).
+- Drag-and-drop (мышь + тач с подъёмом `-76px`) и click-to-place.
+- `pointercancel` всегда отменяет перетаскивание без постановки фигуры.
 - Защита от мультитача (`if (dragState) return`).
+- Нативная тактильная отдача через `nativeBridge` (`Light` / `Medium` / `Success` / `Warning`).
 - Приоритет `Escape`: смена имени → «Таблица лидеров» → «Настройки» → активное перетаскивание → выбранная фигура.

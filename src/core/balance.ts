@@ -1,4 +1,5 @@
-import { GRID_SIZE, SHAPES } from './constants.js';
+import type { Grid, ShapeDef, ShapeMatrix, TrayPiece } from '../types/game';
+import { GRID_SIZE, SHAPES } from './constants';
 import {
   applyMatrixToGrid,
   canFitAnywhere,
@@ -6,9 +7,17 @@ import {
   cloneGrid,
   getBoardOccupancy,
   getShapeSize,
-} from './rules.js';
+} from './rules';
 
-export function pickWeightedShape(score, occupancy) {
+interface FitCandidate {
+  row: number;
+  col: number;
+  cleared: number;
+  adj: number;
+  score: number;
+}
+
+function pickWeightedShape(score: number, occupancy: number): ShapeDef {
   const pool = SHAPES.filter((s) => score >= s.minScore);
   const weights = pool.map((s) => {
     const sz = getShapeSize(s.matrix);
@@ -27,10 +36,10 @@ export function pickWeightedShape(score, occupancy) {
   return pool[pool.length - 1];
 }
 
-export function findSmartFits(matrix, targetGrid, limit = 6) {
+function findSmartFits(matrix: ShapeMatrix, targetGrid: Grid, limit = 6): FitCandidate[] {
   const rows = matrix.length;
   const cols = matrix[0].length;
-  const candidates = [];
+  const candidates: FitCandidate[] = [];
   for (let r = 0; r <= GRID_SIZE - rows; r++) {
     for (let c = 0; c <= GRID_SIZE - cols; c++) {
       if (!canPlace(matrix, r, c, targetGrid)) continue;
@@ -59,8 +68,8 @@ export function findSmartFits(matrix, targetGrid, limit = 6) {
   return picked;
 }
 
-export function evaluateHandSolvability(pieces, targetGrid) {
-  const perms = [
+function evaluateHandSolvability(pieces: readonly TrayPiece[], targetGrid: Grid): { solvable: boolean; clears: boolean } {
+  const perms: ReadonlyArray<readonly [number, number, number]> = [
     [0, 1, 2], [0, 2, 1],
     [1, 0, 2], [1, 2, 0],
     [2, 0, 1], [2, 1, 0],
@@ -86,7 +95,7 @@ export function evaluateHandSolvability(pieces, targetGrid) {
   return { solvable, clears: false };
 }
 
-export function shuffledCatColors() {
+function shuffledCatColors(): number[] {
   const colors = [0, 1, 2, 3, 4];
   for (let i = colors.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -95,8 +104,16 @@ export function shuffledCatColors() {
   return colors.slice(0, 3);
 }
 
-export function generateBalancedTray({ grid, score, makePieceId }) {
-  const makePiece = (shape, color) => ({
+export function generateBalancedTray({
+  grid,
+  score,
+  makePieceId,
+}: {
+  grid: Grid;
+  score: number;
+  makePieceId: () => number;
+}): TrayPiece[] {
+  const makePiece = (shape: ShapeDef, color: number): TrayPiece => ({
     id: makePieceId(),
     matrix: shape.matrix,
     color,
@@ -105,11 +122,11 @@ export function generateBalancedTray({ grid, score, makePieceId }) {
   });
 
   const occupancy = getBoardOccupancy(grid);
-  let bestSolvable = null;
-  let bestPartial = null;
+  let bestSolvable: TrayPiece[] | null = null;
+  let bestPartial: TrayPiece[] | null = null;
 
   for (let attempt = 0; attempt < 32; attempt++) {
-    const shapes = [];
+    const shapes: ShapeDef[] = [];
     for (let i = 0; i < 3; i++) {
       let pick = pickWeightedShape(score, occupancy);
       let guard = 0;
@@ -137,7 +154,7 @@ export function generateBalancedTray({ grid, score, makePieceId }) {
   const fittingPool = SHAPES.filter((s) => score >= s.minScore && canFitAnywhere(s.matrix, grid));
   if (fittingPool.length > 0 && occupancy >= 0.5) {
     const colors = shuffledCatColors();
-    const chosen = [];
+    const chosen: ShapeDef[] = [];
     for (let i = 0; i < 3; i++) {
       const uniquePool = fittingPool.filter((s) => !chosen.includes(s));
       const src = uniquePool.length > 0 ? uniquePool : fittingPool;

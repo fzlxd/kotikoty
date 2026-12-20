@@ -1,0 +1,48 @@
+# Мобильная сборка (Capacitor 8: App Store и Google Play)
+
+Проект `kotikoty` построен на `TypeScript + Vite (base: './') + Capacitor 8`, поэтому вся сборка `dist/` напрямую переиспользуется в нативных контейнерах **iOS (WKWebView)** и **Android (WebView)** без переписывания кода игры.
+
+## Что уже подготовлено в v1.0.0
+- `capacitor.config.ts` (`appId: app.kotikoty.game`, `webDir: dist`, `contentInset: 'never'`, `overlaysWebView: true`, `backgroundColor: '#f2ebff'`).
+- `src/platform/nativeBridge.ts` — единый фасад для `@capacitor/haptics`, `@capacitor/status-bar`, `@capacitor/splash-screen` с безопасным fallback для браузера.
+- `public/icons/` (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) и `public/manifest.webmanifest`.
+- `safe-area-inset-*`, блокировка rubber-band скролла/выделения/touch-callout, адаптация под iPhone SE, iPhone 15/16, iPhone Pro Max, iPad и landscape.
+- Чистая модульная граница: `src/core/` полностью не зависит от DOM и платформы.
+- Единые правила версионирования для Web, App Store (`1.0.0` + `CFBundleVersion`) и Google Play (`1.0.0` + `versionCode`) описаны в [VERSIONING.md](VERSIONING.md).
+
+## Шаги для публикации в App Store (iOS)
+1. Установите **Xcode** (актуальную версию с iOS SDK) и войдите в **Apple Developer Program**.
+2. В корне проекта выполните:
+   ```bash
+   npm install @capacitor/ios
+   npx cap add ios
+   npm run cap:sync
+   npx cap open ios
+   ```
+   Capacitor 8 использует **Swift Package Manager (SPM)** по умолчанию — CocoaPods больше не требуется.
+3. В Xcode:
+   - Укажите Team, Signing & Capabilities и проверьте `Bundle Identifier` (`app.kotikoty.game`).
+   - Добавьте файл `PrivacyInfo.xcprivacy` (обязателен для App Store: укажите использование `UserDefaults`/локального хранилища при необходимости и отсутствие трекинга).
+   - Настройте ориентацию `Portrait` для iPhone и проверьте `iPad` layout.
+   - Убедитесь, что используются нативные иконки и `LaunchScreen` (`#f2ebff`), чтобы приложение соответствовало **App Store Review Guideline 4.2** (используются нативный splash, haptics, оффлайн-работа и безопасные зоны).
+4. Архивация и отправка: `Product -> Archive -> Distribute App -> App Store Connect`.
+
+## Шаги для публикации в Google Play (Android)
+1. Установите **Android Studio** и настройте Android SDK + JDK 21.
+2. В корне проекта выполните:
+   ```bash
+   npm install @capacitor/android
+   npx cap add android
+   npm run cap:sync
+   npx cap open android
+   ```
+3. В Android Studio:
+   - Настройте `versionCode`/`versionName` и ключ подписи (Upload Key / Play App Signing).
+   - Заблокируйте ориентацию при желании через `AndroidManifest.xml` (`android:screenOrientation="portrait"`).
+   - Соберите подписанный **AAB** (`Build -> Generate Signed Bundle / APK`) и загрузите в **Google Play Console**.
+
+## Рекомендации для будущих релизов
+- **Глобальный онлайн-лидерборд и облачные сейвы:** вынести `storage.ts` за интерфейс репозитория и подключить серверный API (например, Supabase/Firebase/Vercel Functions) с серверной валидацией очков и Game Center / Play Games Services.
+- **Оплата и реклама (если понадобятся):** использовать только нативные SDK-плагины сторов (например, RevenueCat / официальный AdMob Capacitor plugin), никогда не использовать веб-чекаут для цифровых товаров.
+- **OTA-обновления (по желанию):** можно подключить Capgo или аналогичный сервис live-updates для быстрой доставки балансных правок и ассетов.
+- **Звук в iOS:** перед выпуском протестировать на физическом iPhone переключатель бесшумного режима (Silent Switch) и возврат из фона (`visibilitychange` / `App.addListener('appStateChange')`).

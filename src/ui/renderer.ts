@@ -1,7 +1,21 @@
-import { CAT_PALETTES } from './constants.js';
-import { sanitizePlayerName } from './storage.js';
+import type { CelebrationBanner, LeaderboardEntry } from '../types/game';
+import { CAT_PALETTES } from '../core/constants';
+import { sanitizePlayerName } from '../platform/storage';
 
-export function createCatTileElement(catType, { extraClass = '', includeShine = true } = {}) {
+export interface CatTileOptions {
+  extraClass?: string;
+  includeShine?: boolean;
+}
+
+export interface ScoreAnimator {
+  sync(targetScore: number, targetBest: number, instant?: boolean): void;
+  cancel(): void;
+}
+
+export function createCatTileElement(
+  catType: number,
+  { extraClass = '', includeShine = true }: CatTileOptions = {},
+): HTMLDivElement {
   const cat = CAT_PALETTES[catType] || CAT_PALETTES[4];
   const tile = document.createElement('div');
   tile.className = extraClass ? `cat-tile cat-${catType} ${extraClass}` : `cat-tile cat-${catType}`;
@@ -27,7 +41,7 @@ export function createCatTileElement(catType, { extraClass = '', includeShine = 
   return tile;
 }
 
-export function triggerElementAnim(el, cls) {
+export function triggerElementAnim(el: HTMLElement | null, cls: string): void {
   if (!el) return;
   el.classList.remove(cls);
   void el.offsetWidth;
@@ -35,7 +49,11 @@ export function triggerElementAnim(el, cls) {
 }
 
 // Pure DOM construction (textContent only) — 100% immune to XSS
-export function renderLeaderboardList(listEl, leaderboard, activePlayerName) {
+export function renderLeaderboardList(
+  listEl: HTMLElement | null,
+  leaderboard: readonly LeaderboardEntry[],
+  activePlayerName: string,
+): void {
   if (!listEl) return;
   listEl.replaceChildren();
   const activeKey = sanitizePlayerName(activePlayerName).toLowerCase();
@@ -44,8 +62,8 @@ export function renderLeaderboardList(listEl, leaderboard, activePlayerName) {
     ? leaderboard.findIndex((item) => !item.seeded && item.name.toLowerCase() === activeKey)
     : -1;
 
-  const buildRow = (entry, rankNum) => {
-    const isMe = !entry.seeded && activeKey && entry.name.toLowerCase() === activeKey;
+  const buildRow = (entry: LeaderboardEntry, rankNum: number): HTMLLIElement => {
+    const isMe = !entry.seeded && Boolean(activeKey) && entry.name.toLowerCase() === activeKey;
     const li = document.createElement('li');
     li.className = isMe ? 'lb-row is-me' : 'lb-row';
 
@@ -108,7 +126,14 @@ export function renderLeaderboardList(listEl, leaderboard, activePlayerName) {
   }
 }
 
-export function showCenterCallout(calloutsLayerEl, ptsText, labelText, xPercent = 50, yPercent = 50, tier = '1') {
+export function showCenterCallout(
+  calloutsLayerEl: HTMLElement | null,
+  ptsText: string,
+  labelText: string,
+  xPercent = 50,
+  yPercent = 50,
+  tier = '1',
+): void {
   if (!calloutsLayerEl) return;
   const el = document.createElement('div');
   el.className = `callout callout-tier-${tier}`;
@@ -129,10 +154,10 @@ export function showCenterCallout(calloutsLayerEl, ptsText, labelText, xPercent 
   }
 
   calloutsLayerEl.appendChild(el);
-  setTimeout(() => el.remove(), 1100);
+  window.setTimeout(() => el.remove(), 1100);
 }
 
-export function showTopBanner(bannerLayerEl, { kicker, title, tier = '2' }) {
+export function showTopBanner(bannerLayerEl: HTMLElement | null, { kicker, title, tier = '2' }: CelebrationBanner): void {
   if (!bannerLayerEl || !title) return;
   // Replace active banner cleanly so strong combos never stack awkwardly
   bannerLayerEl.replaceChildren();
@@ -153,18 +178,18 @@ export function showTopBanner(bannerLayerEl, { kicker, title, tier = '2' }) {
   card.appendChild(titleEl);
 
   bannerLayerEl.appendChild(card);
-  setTimeout(() => {
+  window.setTimeout(() => {
     if (card.parentElement === bannerLayerEl) card.remove();
   }, 1520);
 }
 
-export function createScoreAnimator(scoreEl, bestEl) {
+export function createScoreAnimator(scoreEl: HTMLElement, bestEl: HTMLElement): ScoreAnimator {
   let displayedScore = 0;
   let displayedBest = 0;
-  let rafId = null;
+  let rafId: number | null = null;
 
   return {
-    sync(targetScore, targetBest, instant = false) {
+    sync(targetScore: number, targetBest: number, instant = false): void {
       if (instant) {
         if (rafId !== null) {
           cancelAnimationFrame(rafId);
@@ -183,7 +208,7 @@ export function createScoreAnimator(scoreEl, bestEl) {
       const startAt = performance.now();
       const duration = 220;
 
-      const tick = (now) => {
+      const tick = (now: number): void => {
         const p = Math.min(1, (now - startAt) / duration);
         const eased = 1 - Math.pow(1 - p, 3);
         displayedScore = Math.round(startScore + (targetScore - startScore) * eased);
@@ -202,7 +227,7 @@ export function createScoreAnimator(scoreEl, bestEl) {
       };
       rafId = requestAnimationFrame(tick);
     },
-    cancel() {
+    cancel(): void {
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
         rafId = null;

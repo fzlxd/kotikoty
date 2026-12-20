@@ -1,6 +1,19 @@
-import { ASSET_PATHS, CAT_PALETTES } from './constants.js';
+import { ASSET_PATHS, CAT_PALETTES } from '../core/constants';
 
-function preloadImage(src) {
+export interface SplashPreloaderOptions {
+  loaderScreen: HTMLElement | null;
+  loaderTrackWrap: HTMLElement | null;
+  loaderFillLeft: HTMLElement | null;
+  loaderFillRight: HTMLElement | null;
+  loaderStatusEl: HTMLElement | null;
+  loaderPctEl: HTMLElement | null;
+  onBgmBytes?: (buf: ArrayBuffer) => void;
+  onPlaceSfxBytes?: (buf: ArrayBuffer) => void;
+  onReady?: () => void;
+  onHidden?: () => void;
+}
+
+function preloadImage(src: string): Promise<void> {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -15,14 +28,14 @@ function preloadImage(src) {
   });
 }
 
-function fetchWithProgress(url, onFraction) {
+function fetchWithProgress(url: string, onFraction: (frac: number) => void): Promise<ArrayBuffer | null> {
   return fetch(url)
     .then(async (res) => {
       if (!res.ok) return null;
       const total = Number(res.headers.get('content-length')) || 0;
       if (res.body && typeof res.body.getReader === 'function' && total > 0) {
         const reader = res.body.getReader();
-        const chunks = [];
+        const chunks: Uint8Array[] = [];
         let received = 0;
         while (true) {
           const { done, value } = await reader.read();
@@ -63,14 +76,14 @@ export function runSplashPreloader({
   onPlaceSfxBytes,
   onReady,
   onHidden,
-}) {
+}: SplashPreloaderOptions): void {
   if (!loaderScreen) {
     if (onReady) onReady();
     if (onHidden) onHidden();
     return;
   }
 
-  const updateVisuals = (pct) => {
+  const updateVisuals = (pct: number): void => {
     const clamped = Math.max(0, Math.min(100, pct));
     const p = clamped / 100;
     if (loaderTrackWrap) loaderTrackWrap.style.setProperty('--p', p.toFixed(4));
@@ -85,7 +98,7 @@ export function runSplashPreloader({
     }
   };
 
-  const preloadAllAssets = (onProgress) => {
+  const preloadAllAssets = (onProgress: (pct: number) => void): Promise<void> => {
     const weights = {
       cats: CAT_PALETTES.map(() => 0.10),
       place: 0.10,
@@ -99,7 +112,7 @@ export function runSplashPreloader({
       fonts: 0,
     };
 
-    const emit = () => {
+    const emit = (): void => {
       let sum = 0;
       for (let i = 0; i < state.cats.length; i++) sum += state.cats[i] * weights.cats[i];
       sum += state.place * weights.place;
@@ -146,35 +159,35 @@ export function runSplashPreloader({
   let finished = false;
   let lastTime = performance.now();
 
-  const completeSplash = () => {
+  const completeSplash = (): void => {
     if (finished) return;
     finished = true;
     updateVisuals(100);
     if (loaderTrackWrap) loaderTrackWrap.classList.add('met');
     if (onReady) onReady();
-    setTimeout(() => {
+    window.setTimeout(() => {
       loaderScreen.classList.add('done');
-      setTimeout(() => {
+      window.setTimeout(() => {
         loaderScreen.classList.add('hidden');
         if (onHidden) onHidden();
       }, 440);
     }, 450);
   };
 
-  const failSafe = setTimeout(() => {
+  const failSafe = window.setTimeout(() => {
     realProgress = 100;
     assetsFinished = true;
     completeSplash();
   }, 8000);
 
-  preloadAllAssets((pct) => {
+  void preloadAllAssets((pct) => {
     realProgress = Math.max(realProgress, pct);
   }).then(() => {
     realProgress = 100;
     assetsFinished = true;
   });
 
-  const tick = (now) => {
+  const tick = (now: number): void => {
     if (finished) return;
     const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
@@ -186,7 +199,7 @@ export function runSplashPreloader({
     updateVisuals(displayProgress);
 
     if (assetsFinished && displayProgress >= 99.9) {
-      clearTimeout(failSafe);
+      window.clearTimeout(failSafe);
       completeSplash();
       return;
     }

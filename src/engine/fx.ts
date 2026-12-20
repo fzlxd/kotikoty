@@ -1,21 +1,105 @@
-import { MAX_BUBBLES } from './constants.js';
+import { MAX_BUBBLES } from '../core/constants';
 
-export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlocking, isDragging }) {
-  const fxCtx = fxCanvas.getContext('2d');
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  rot: number;
+  vrot: number;
+  sparkle: boolean;
+}
+
+interface SoapBubble {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  life: number;
+  maxLife: number;
+  wobPhase: number;
+  wobFreq: number;
+  swayAmp: number;
+  hueAngle: number;
+  hueSpeed: number;
+  lift: number;
+  drag: number;
+  alphaScale: number;
+}
+
+interface CenterRing {
+  x: number;
+  y: number;
+  maxR: number;
+  life: number;
+  maxLife: number;
+}
+
+interface PointerTrailState {
+  x: number;
+  y: number;
+  accumDist: number;
+}
+
+export interface SoapBubbleOpts {
+  spread?: number;
+  minR?: number;
+  maxR?: number;
+  speedMin?: number;
+  speedMax?: number;
+  lift?: number;
+  drag?: number;
+  maxLifeMin?: number;
+  maxLifeMax?: number;
+  alphaScale?: number;
+  baseVx?: number;
+  baseVy?: number;
+}
+
+export interface FxManagerOptions {
+  boardEl: HTMLElement;
+  fxCanvas: HTMLCanvasElement;
+  bubbleCanvas: HTMLCanvasElement | null;
+  isSplashBlocking: () => boolean;
+  isDragging: () => boolean;
+}
+
+export interface FxManager {
+  resize(): void;
+  spawnSoapBubbles(x: number, y: number, count: number, opts?: SoapBubbleOpts): void;
+  spawnCenterRing(x: number, y: number, maxR?: number): void;
+  spawnAllClearCelebration(): void;
+  clearBoardFx(): void;
+  clearTrails(): void;
+}
+
+export function createFxManager({
+  boardEl,
+  fxCanvas,
+  bubbleCanvas,
+  isSplashBlocking,
+  isDragging,
+}: FxManagerOptions): FxManager {
+  const fxCtx = fxCanvas.getContext('2d')!;
   const bubbleCtx = bubbleCanvas ? bubbleCanvas.getContext('2d') : null;
 
-  let particles = [];
-  let particleRafId = null;
+  let particles: Particle[] = [];
+  let particleRafId: number | null = null;
   let lastParticleTime = 0;
 
-  let bubbles = [];
-  let centerRings = [];
-  let bubbleRafId = null;
+  let bubbles: SoapBubble[] = [];
+  let centerRings: CenterRing[] = [];
+  let bubbleRafId: number | null = null;
   let lastBubbleTime = 0;
 
-  const pointerTrails = new Map();
+  const pointerTrails = new Map<number, PointerTrailState>();
 
-  function resize() {
+  function resize(): void {
     const bRect = boardEl.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     fxCanvas.width = Math.max(1, Math.round(bRect.width * dpr));
@@ -32,7 +116,7 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     }
   }
 
-  function drawSparkle(ctx, size) {
+  function drawSparkle(ctx: CanvasRenderingContext2D, size: number): void {
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
       const rad = i % 2 === 0 ? size : size * 0.34;
@@ -46,7 +130,7 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     ctx.fill();
   }
 
-  function stepParticles(now) {
+  function stepParticles(now: number): void {
     const dt = Math.min(0.05, Math.max(0, (now - lastParticleTime) / 1000));
     lastParticleTime = now;
     const rect = boardEl.getBoundingClientRect();
@@ -85,13 +169,13 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     }
   }
 
-  function ensureParticleLoop() {
+  function ensureParticleLoop(): void {
     if (particleRafId !== null) return;
     lastParticleTime = performance.now();
     particleRafId = requestAnimationFrame(stepParticles);
   }
 
-  function spawnAllClearCelebration() {
+  function spawnAllClearCelebration(): void {
     const rect = boardEl.getBoundingClientRect();
     const palette = ['#C3EAFF', '#DFD0FF', '#FFD3A5', '#FFFFFF', '#F6C868'];
     for (let i = 0; i < 42; i++) {
@@ -114,7 +198,7 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     ensureParticleLoop();
   }
 
-  function drawSoapBubble(ctx, b, t) {
+  function drawSoapBubble(ctx: CanvasRenderingContext2D, b: SoapBubble, t: number): void {
     const baseAlpha = b.alphaScale;
     if (t > 0.88) {
       const pt = (t - 0.88) / 0.12;
@@ -204,7 +288,7 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     ctx.restore();
   }
 
-  function stepBubbles(now) {
+  function stepBubbles(now: number): void {
     if (!bubbleCanvas || !bubbleCtx) {
       bubbleRafId = null;
       return;
@@ -216,7 +300,7 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     const h = rect.height || window.innerHeight;
     bubbleCtx.clearRect(0, 0, w, h);
 
-    const aliveRings = [];
+    const aliveRings: CenterRing[] = [];
     for (let i = 0; i < centerRings.length; i++) {
       const ring = centerRings[i];
       ring.life += dt;
@@ -240,7 +324,7 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     }
     centerRings = aliveRings;
 
-    const alive = [];
+    const alive: SoapBubble[] = [];
     for (let i = 0; i < bubbles.length; i++) {
       const b = bubbles[i];
       b.life += dt;
@@ -265,13 +349,13 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     }
   }
 
-  function ensureBubbleLoop() {
+  function ensureBubbleLoop(): void {
     if (bubbleRafId !== null || !bubbleCanvas || !bubbleCtx) return;
     lastBubbleTime = performance.now();
     bubbleRafId = requestAnimationFrame(stepBubbles);
   }
 
-  function spawnSoapBubbles(x, y, count, opts = {}) {
+  function spawnSoapBubbles(x: number, y: number, count: number, opts: SoapBubbleOpts = {}): void {
     if (!bubbleCanvas || !bubbleCtx || count <= 0) return;
     const {
       spread = 10,
@@ -318,13 +402,13 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     ensureBubbleLoop();
   }
 
-  function spawnCenterRing(x, y, maxR = 72) {
+  function spawnCenterRing(x: number, y: number, maxR = 72): void {
     if (!bubbleCanvas || !bubbleCtx) return;
     centerRings.push({ x, y, maxR, life: 0, maxLife: 0.42 });
     ensureBubbleLoop();
   }
 
-  function clearBoardFx() {
+  function clearBoardFx(): void {
     particles = [];
     centerRings = [];
     if (particleRafId !== null) {
@@ -335,12 +419,12 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     fxCtx.clearRect(0, 0, rect.width, rect.height);
   }
 
-  function clearTrails() {
+  function clearTrails(): void {
     pointerTrails.clear();
   }
 
   // Global passive tap bursts and interpolated pointer/drag soap-bubble trail
-  window.addEventListener('pointerdown', (e) => {
+  window.addEventListener('pointerdown', (e: PointerEvent) => {
     if (isSplashBlocking()) return;
     if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
     const burstCount = 5 + Math.floor(Math.random() * 3);
@@ -357,7 +441,7 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     pointerTrails.set(e.pointerId, { x: e.clientX, y: e.clientY, accumDist: 0 });
   }, { passive: true });
 
-  window.addEventListener('pointermove', (e) => {
+  window.addEventListener('pointermove', (e: PointerEvent) => {
     if (isSplashBlocking()) return;
     if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
     const prev = pointerTrails.get(e.pointerId);
@@ -415,15 +499,15 @@ export function createFxManager({ boardEl, fxCanvas, bubbleCanvas, isSplashBlock
     prev.accumDist = total % step;
   }, { passive: true });
 
-  window.addEventListener('pointerup', (e) => {
+  window.addEventListener('pointerup', (e: PointerEvent) => {
     pointerTrails.delete(e.pointerId);
   }, { passive: true });
 
-  window.addEventListener('pointercancel', (e) => {
+  window.addEventListener('pointercancel', (e: PointerEvent) => {
     pointerTrails.delete(e.pointerId);
   }, { passive: true });
 
-  window.addEventListener('pointerout', (e) => {
+  window.addEventListener('pointerout', (e: PointerEvent) => {
     if (!e.relatedTarget) pointerTrails.delete(e.pointerId);
   }, { passive: true });
 

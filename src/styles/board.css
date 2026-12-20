@@ -206,6 +206,7 @@
 
 /* Board */
 .board-stage {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -624,8 +625,8 @@
 
 /* Big Top-Center Celebration Banners */
 #banner-layer {
-  position: fixed;
-  top: clamp(10px, 2dvh, 22px);
+  position: absolute;
+  top: -32px;
   left: 50%;
   transform: translateX(-50%);
   width: min(92vw, 440px);
@@ -640,7 +641,7 @@
 .top-banner {
   position: relative;
   overflow: hidden;
-  padding: 10px 22px 11px;
+  padding: 7px 20px 8px;
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.86);
   backdrop-filter: blur(16px);

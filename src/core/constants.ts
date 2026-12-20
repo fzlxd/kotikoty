@@ -1,3 +1,5 @@
+import type { CatPalette, CelebrationBanner, LeaderboardEntry, ShapeDef } from '../types/game';
+
 export const GRID_SIZE = 8;
 export const ALL_CLEAR_BONUS = 360;
 export const COMBO_GRACE_MOVES = 3;
@@ -5,6 +7,9 @@ export const MAX_BUBBLES = 150;
 export const MAX_PLAYER_NAME_LENGTH = 18;
 export const MAX_PLAUSIBLE_SCORE = 500000;
 export const MAX_PLAUSIBLE_COMBO = 200;
+
+export const DEFAULT_MUSIC_VOL = 0.55;
+export const DEFAULT_SFX_VOL = 0.55;
 
 export const STORAGE_KEYS = Object.freeze({
   BEST: 'kotikoty_best_v2',
@@ -18,19 +23,19 @@ export const STORAGE_KEYS = Object.freeze({
 });
 
 export const ASSET_PATHS = Object.freeze({
-  BGM: 'assets/audio/bgm.mp3',
-  PLACE_SFX: 'assets/audio/place.wav',
+  BGM: './assets/audio/bgm.mp3',
+  PLACE_SFX: './assets/audio/place.wav',
 });
 
-export const CAT_PALETTES = Object.freeze([
-  { name: 'Серый кот', src: 'assets/images/cats/cat-grey.png?v=cartoon', particle: ['#D0D5E2', '#9EA4B8', '#F4C668', '#FFFFFF'] },
-  { name: 'Рыжий кот', src: 'assets/images/cats/cat-orange.png?v=cartoon', particle: ['#FFD3A5', '#F4A25B', '#FFE8C2', '#FFFFFF'] },
-  { name: 'Чёрный кот', src: 'assets/images/cats/cat-black.png?v=cartoon', particle: ['#8D88A8', '#524D6B', '#C9B8FF', '#F2D06B'] },
-  { name: 'Голубой кот', src: 'assets/images/cats/cat-blue.png?v=cartoon', particle: ['#C3EAFF', '#76C1F0', '#96E8CF', '#FFFFFF'] },
-  { name: 'Лавандовый кот', src: 'assets/images/cats/cat-lavender.png?v=cartoon', particle: ['#DFD0FF', '#B494F5', '#C2D8FF', '#FFFFFF'] },
+export const CAT_PALETTES: readonly CatPalette[] = Object.freeze([
+  { name: 'Серый кот', src: './assets/images/cats/cat-grey.png', particle: ['#D0D5E2', '#9EA4B8', '#F4C668', '#FFFFFF'] },
+  { name: 'Рыжий кот', src: './assets/images/cats/cat-orange.png', particle: ['#FFD3A5', '#F4A25B', '#FFE8C2', '#FFFFFF'] },
+  { name: 'Чёрный кот', src: './assets/images/cats/cat-black.png', particle: ['#8D88A8', '#524D6B', '#C9B8FF', '#F2D06B'] },
+  { name: 'Голубой кот', src: './assets/images/cats/cat-blue.png', particle: ['#C3EAFF', '#76C1F0', '#96E8CF', '#FFFFFF'] },
+  { name: 'Лавандовый кот', src: './assets/images/cats/cat-lavender.png', particle: ['#DFD0FF', '#B494F5', '#C2D8FF', '#FFFFFF'] },
 ]);
 
-export const STARTER_LEADERBOARD = Object.freeze([
+export const STARTER_LEADERBOARD: readonly LeaderboardEntry[] = Object.freeze([
   { name: 'Луна', score: 1450, maxCombo: 5, avatar: 4, seeded: true },
   { name: 'Зефир', score: 880, maxCombo: 4, avatar: 3, seeded: true },
   { name: 'Облачко', score: 520, maxCombo: 3, avatar: 0, seeded: true },
@@ -38,15 +43,15 @@ export const STARTER_LEADERBOARD = Object.freeze([
   { name: 'Мурка', score: 120, maxCombo: 1, avatar: 2, seeded: true },
 ]);
 
-export const RANDOM_CAT_NAMES = Object.freeze([
+export const RANDOM_CAT_NAMES: readonly string[] = Object.freeze([
   'Мурзик', 'Пушок', 'Снежок', 'Барсик', 'Ириска', 'Клёпа',
   'Карамель', 'Пломбир', 'Тимоша', 'Алиса', 'Марсик', 'Бусинка',
   'Шустрик', 'Лапка', 'Кокос', 'Симба', 'Милка', 'Огонёк',
 ]);
 
-export const SINGLE_CLEAR_WORDS = Object.freeze(['Мяу!', 'Чисто!', 'Супер!', 'Отлично!']);
+export const SINGLE_CLEAR_WORDS: readonly string[] = Object.freeze(['Мяу!', 'Чисто!', 'Супер!', 'Отлично!']);
 
-export const TOP_BANNERS = Object.freeze({
+export const TOP_BANNERS: Readonly<Record<string, CelebrationBanner>> = Object.freeze({
   DOUBLE: { title: 'Круто!', kicker: 'Двойная линия', tier: '2' },
   TRIPLE: { title: 'Мяутильно!', kicker: 'Тройная линия', tier: '3' },
   MEGA: { title: 'Мяувосхитительно!', kicker: 'Мега-очистка', tier: 'mega' },
@@ -61,7 +66,7 @@ export const TOP_BANNERS = Object.freeze({
 });
 
 // 37 authentic non-rotatable Block Blast shapes with progression thresholds
-export const SHAPES = Object.freeze([
+export const SHAPES: readonly ShapeDef[] = Object.freeze([
   // Singles & Dominoes
   { matrix: [[1]], weight: 4, minScore: 0 },
   { matrix: [[1, 1]], weight: 6, minScore: 0 },

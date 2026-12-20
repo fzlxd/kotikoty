@@ -1,18 +1,35 @@
-import { MAX_PLAUSIBLE_COMBO, MAX_PLAUSIBLE_SCORE } from './constants.js';
-import { calculateMoveScoring } from './rules.js';
+import type { RunStats } from '../types/game';
+import { MAX_PLAUSIBLE_COMBO, MAX_PLAUSIBLE_SCORE } from './constants';
+import { calculateMoveScoring } from './rules';
 
 const INTEGRITY_SALT = 'kotikoty::v2::cat-paw-seal';
 const ENVELOPE_VERSION = 2;
 
-function canonicalize(value) {
+export interface UnwrapResult<T> {
+  ok: boolean;
+  data: T | null;
+  tampered?: boolean;
+}
+
+export interface RunLedger {
+  reset(): void;
+  recordPlace(count: number): number;
+  recordClear(lines: number, comboLevel: number): number;
+  recordAllClear(): number;
+  verifyScore(candidateScore: number): boolean;
+  getStats(): RunStats;
+}
+
+function canonicalize(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalize).join(',')}]`;
-  const keys = Object.keys(value).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalize(value[k])}`).join(',')}}`;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalize(record[k])}`).join(',')}}`;
 }
 
 // Lightweight salted dual-lane checksum to detect casual localStorage tampering
-export function computeIntegritySig(data) {
+function computeIntegritySig(data: unknown): string {
   const input = `${INTEGRITY_SALT}|${canonicalize(data)}`;
   let h1 = 0x811c9dc5;
   let h2 = 0x01000193;
@@ -28,7 +45,7 @@ export function computeIntegritySig(data) {
   return `${p1}${p2}`;
 }
 
-export function wrapSignedPayload(data) {
+export function wrapSignedPayload<T>(data: T): string {
   return JSON.stringify({
     v: ENVELOPE_VERSION,
     data,
@@ -36,33 +53,37 @@ export function wrapSignedPayload(data) {
   });
 }
 
-export function unwrapSignedPayload(raw, validator = null) {
+export function unwrapSignedPayload<T>(
+  raw: string,
+  validator: ((data: unknown) => data is T) | null = null,
+): UnwrapResult<T> {
   if (typeof raw !== 'string' || !raw) return { ok: false, data: null };
   try {
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return { ok: false, data: null };
-    if (parsed.v !== ENVELOPE_VERSION || typeof parsed.sig !== 'string' || !('data' in parsed)) {
+    const env = parsed as Record<string, unknown>;
+    if (env.v !== ENVELOPE_VERSION || typeof env.sig !== 'string' || !('data' in env)) {
       return { ok: false, data: null };
     }
-    const expected = computeIntegritySig(parsed.data);
-    if (parsed.sig !== expected) return { ok: false, data: null, tampered: true };
-    if (validator && !validator(parsed.data)) return { ok: false, data: null, tampered: true };
-    return { ok: true, data: parsed.data };
+    const expected = computeIntegritySig(env.data);
+    if (env.sig !== expected) return { ok: false, data: null, tampered: true };
+    if (validator && !validator(env.data)) return { ok: false, data: null, tampered: true };
+    return { ok: true, data: env.data as T };
   } catch {
     return { ok: false, data: null };
   }
 }
 
-export function isValidScoreNumber(val) {
-  return Number.isInteger(val) && val >= 0 && val <= MAX_PLAUSIBLE_SCORE;
+export function isValidScoreNumber(val: unknown): val is number {
+  return typeof val === 'number' && Number.isInteger(val) && val >= 0 && val <= MAX_PLAUSIBLE_SCORE;
 }
 
-export function isValidComboNumber(val) {
-  return Number.isInteger(val) && val >= 0 && val <= MAX_PLAUSIBLE_COMBO;
+export function isValidComboNumber(val: unknown): val is number {
+  return typeof val === 'number' && Number.isInteger(val) && val >= 0 && val <= MAX_PLAUSIBLE_COMBO;
 }
 
 // Authoritative in-memory run ledger preventing accidental score drift
-export function createRunLedger() {
+export function createRunLedger(): RunLedger {
   let placedCells = 0;
   let linesCleared = 0;
   let maxCombo = 0;
@@ -77,13 +98,13 @@ export function createRunLedger() {
       allClears = 0;
       totalScore = 0;
     },
-    recordPlace(count) {
+    recordPlace(count: number) {
       const { placedPoints } = calculateMoveScoring({ placedCount: count, linesCleared: 0, combo: 0 });
       placedCells += placedPoints;
       totalScore += placedPoints;
       return placedPoints;
     },
-    recordClear(lines, comboLevel) {
+    recordClear(lines: number, comboLevel: number) {
       const safeLines = Math.max(0, Math.round(lines));
       const safeCombo = Math.max(1, Math.round(comboLevel));
       const { lineBonus } = calculateMoveScoring({ placedCount: 0, linesCleared: safeLines, combo: safeCombo });
@@ -98,7 +119,7 @@ export function createRunLedger() {
       totalScore += allClearBonus;
       return allClearBonus;
     },
-    verifyScore(candidateScore) {
+    verifyScore(candidateScore: number) {
       return Number.isInteger(candidateScore) && candidateScore === totalScore && isValidScoreNumber(totalScore);
     },
     getStats() {
