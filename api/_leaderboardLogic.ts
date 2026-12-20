@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { containsProfanity } from '../src/core/profanity';
+import { containsProfanity } from '../src/core/profanity.js';
 
 export const TOP_LIMIT = 10;
 export const MAX_PLAUSIBLE_SCORE = 500_000;

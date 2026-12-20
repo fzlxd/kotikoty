@@ -11,7 +11,7 @@ import {
   validateSubmitBody,
   type PublicLeaderboardEntry,
   type StoredLeaderboardProfile,
-} from './_leaderboardLogic';
+} from './_leaderboardLogic.js';
 
 const ZSET_KEY = 'kotikoty:lb:zset';
 const PROFILES_KEY = 'kotikoty:lb:profiles';

@@ -1,5 +1,9 @@
 # История изменений (CHANGELOG)
 
+## `1.4.1` — Исправление ESM-импортов в Vercel Function `/api/leaderboard`
+- **Было (`1.4.0`):** при `"type": "module"` в `package.json` серверная функция `api/leaderboard.ts` и хелпер `api/_leaderboardLogic.ts` использовали относительные импорты без расширения `.js`, из-за чего в Node.js ESM на Vercel запрос `/api/leaderboard` возвращал `500 ERR_MODULE_NOT_FOUND`.
+- **Стало:** в `api/leaderboard.ts` (`./_leaderboardLogic.js`) и `api/_leaderboardLogic.ts` (`../src/core/profanity.js`) добавлены явные `.js`-расширения для совместимости с нативным Node.js ESM на Vercel.
+
 ## `1.4.0` — Общая онлайн-таблица лидеров (Топ-10, Upstash Redis) и фильтр матов RU/EN
 - **Было (`1.3.1`):** «Таблица лидеров» хранилась только локально в каждом браузере (игроки не видели рекорды друг друга); отсутствовал фильтр нецензурных и непотребных слов в имени игрока.
 - **Стало:**
