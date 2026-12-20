@@ -110,7 +110,7 @@ export function sanitizePlayerName(raw: unknown): string {
   return splitGraphemes(cleaned).slice(0, MAX_PLAYER_NAME_LENGTH).join('').trim();
 }
 
-export function isValidAvatarIndex(val: unknown): val is number {
+function isValidAvatarIndex(val: unknown): val is number {
   return typeof val === 'number' && Number.isInteger(val) && val >= 0 && val < CAT_PALETTES.length;
 }
 

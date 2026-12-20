@@ -13,7 +13,7 @@ export interface SubmitGlobalScoreInput {
   avatar: number;
 }
 
-export function resolveLeaderboardApiUrl(isNative: boolean): string {
+function resolveLeaderboardApiUrl(isNative: boolean): string {
   return isNative ? `${PUBLIC_API_ORIGIN}/api/leaderboard` : '/api/leaderboard';
 }
 

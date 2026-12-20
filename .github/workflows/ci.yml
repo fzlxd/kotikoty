@@ -46,6 +46,33 @@ jobs:
                 if (!m[1].endsWith('.js')) throw new Error('Extensionless ESM import in api/' + f + ': ' + m[1]);
               }
             }
+            const layerRank = { types: 0, core: 1, platform: 2, engine: 3, ui: 4, main: 5 };
+            const layerOf = (p) => {
+              const n = p.split(path.sep).join('/');
+              if (n.startsWith('src/types/')) return 'types';
+              if (n.startsWith('src/core/')) return 'core';
+              if (n.startsWith('src/platform/')) return 'platform';
+              if (n.startsWith('src/engine/')) return 'engine';
+              if (n.startsWith('src/ui/')) return 'ui';
+              if (n === 'src/main.ts') return 'main';
+              return null;
+            };
+            const walkTs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+              const p = path.join(dir, e.name);
+              return e.isDirectory() ? walkTs(p) : (e.name.endsWith('.ts') ? [p] : []);
+            });
+            for (const f of walkTs('src')) {
+              const fromLayer = layerOf(f);
+              if (!fromLayer) continue;
+              const src = fs.readFileSync(f, 'utf8');
+              for (const m of src.matchAll(/from\\s+['\"](\\.\\.?\\/[^'\"]+)['\"]/g)) {
+                const target = path.normalize(path.join(path.dirname(f), m[1])).replace(/\\.js$/, '') + '.ts';
+                const toLayer = layerOf(target);
+                if (toLayer && layerRank[toLayer] > layerRank[fromLayer]) {
+                  throw new Error('Layer violation: ' + f + ' (' + fromLayer + ') -> ' + target + ' (' + toLayer + ')');
+                }
+              }
+            }
           "
           ! grep -rnE "STARTER_LEADERBOARD|update-toast|haptics-slider" src/ public/ index.html dist/
           ! grep -rnE "isIosWebKit|console\\.log|@ts-ignore|@ts-expect-error" src/ api/

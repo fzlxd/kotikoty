@@ -4,7 +4,7 @@ import { containsProfanity } from '../src/core/profanity.js';
 export const TOP_LIMIT = 10;
 export const MAX_PLAUSIBLE_SCORE = 500_000;
 export const MAX_PLAUSIBLE_COMBO = 200;
-export const MAX_AVATAR_INDEX = 4;
+const MAX_AVATAR_INDEX = 4;
 export const MAX_PLAYER_NAME_LENGTH = 18;
 
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
