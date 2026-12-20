@@ -78,6 +78,7 @@ export function createAppUpdater({
   let pendingVersion: string | null = null;
   let registration: ServiceWorkerRegistration | null = null;
   let lastCheckAt = 0;
+  let reloadArmed = false;
   let reloading = false;
   let pollTimer: number | null = null;
 
@@ -168,12 +169,12 @@ export function createAppUpdater({
         return;
       }
 
-      if (import.meta.env.DEV || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      if (import.meta.env.MODE === 'development' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
         return;
       }
 
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (reloading) return;
+        if (!reloadArmed || reloading) return;
         reloading = true;
         window.location.reload();
       });
@@ -235,6 +236,7 @@ export function createAppUpdater({
       }
       if (reloading) return true;
       if (registration && registration.waiting) {
+        reloadArmed = true;
         registration.waiting.postMessage({ type: 'APPLY_UPDATE' });
         return true;
       }
