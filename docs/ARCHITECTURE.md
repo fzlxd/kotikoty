@@ -1,4 +1,4 @@
-# Архитектура (`v1.4.6`)
+# Архитектура (`v1.4.7`)
 
 ## Слои модулей (TypeScript 7 + Vite 8)
 
@@ -63,7 +63,7 @@ index.html
 - **DSP-нормализация постановки:** `public/assets/audio/place.wav` нормализован через `ffmpeg` (`volume=14.0dB, alimiter=limit=0.69`) до `-18.29 dBFS` active RMS и `-3.22 dBFS` peak.
 - **SFX-шина:** `sfxPreBus` → `DynamicsCompressorNode(threshold: -6, knee: 4, ratio: 4, attack: 0.002, release: 0.08)` → `sfxMasterGain(sliderToGain(vol))` → `destination`. Все 12 SFX откалиброваны в Chrome `OfflineAudioContext` в диапазон `-19.35 … -18.27 dBFS` active RMS при пиках `<= -2.91 dBFS`.
 - **Значение громкости по умолчанию для музыки и звуковых эффектов одинаковое:** **`55%`**.
-- **Автопауза в фоне и восстановление (`v1.4.5–v1.4.6`):** при `visibilitychange` (`hidden`), `blur`, `pagehide` и `freeze` вызывается `audio.suspendForBackground()` (останавливает `bgmSource` с сохранением позиции `bgmOffset`, ставит `<audio>` на паузу, вызывает `audioCtx.suspend()` и блокирует отложенные старты/SFX). При `focus`, `pageshow`, `resume` и возврате вкладки (после `splashReady`) `audio.resumeFromBackground()` мягко возвращает звук; поддерживаются состояния WebKit `'interrupted'` и `'closed'` (с пересозданием контекста из кешированных `rawBytes` и WebKit-праймером тишины), разблокировка по `pointerdown`/`pointerup`/`touchstart`/`touchend`/`click`/`keydown` (включая режим «только SFX», и после `blur` без `focus`), 250ms окно доигрывания SFX после `resume()`, сброс неудачных decode-промисов и пропуск `Range`-запросов в `sw.js`.
+- **Автопауза в фоне и восстановление (`v1.4.5–v1.4.7`):** при `visibilitychange` (`hidden`), `blur`, `pagehide` и `freeze` вызывается `audio.suspendForBackground()` (останавливает `bgmSource` с сохранением позиции `bgmOffset`, ставит `<audio>` на паузу, вызывает `audioCtx.suspend()`, ставит `needsHardwareRecovery = true` и блокирует отложенные старты/SFX). При `focus`, `pageshow`, `resume` и возврате вкладки (после `splashReady`) `audio.resumeFromBackground()` мягко возвращает звук; выставляется `navigator.audioSession.type = 'playback'`, поддерживаются состояния WebKit `'interrupted'`, `'closed'` и «зомби»-`'running'` (отложенный `150ms` цикл `suspend() → resume()`, `260ms` watchdog по `currentTime` и синхронное пересоздание `AudioContext` на первом жесте iOS WebKit после фона с кулдауном `600ms`, из кешированных `rawBytes` и с WebKit-праймером тишины), разблокировка по `pointerdown`/`pointerup`/`touchstart`/`touchend`/`click`/`keydown` (включая режим «только SFX» и `blur` без `focus`), `250ms` окно доигрывания SFX после `resume()`, сброс неудачных decode-промисов и пропуск `Range`-запросов в `sw.js`.
 
 ## Управление, Haptics и стек `Escape`
 

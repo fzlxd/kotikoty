@@ -4,6 +4,7 @@ import { createAudioManager, sliderToGain } from '../src/engine/audio';
 const toDb = (gain: number) => (gain <= 0 ? -Infinity : 20 * Math.log10(gain));
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -419,5 +420,130 @@ describe('background audio lifecycle', () => {
     await flush();
     expect(attempt).toBe(2);
     expect(contexts[0].bufferSources.some((s) => s.loop)).toBe(true);
+  });
+
+  it('kicks zombie running context via delayed suspend->resume and recreates when clock stays frozen', async () => {
+    vi.useFakeTimers();
+    const { bgmEl, contexts } = setupAudioEnv(false, {
+      initialState: 'running',
+      decodeImpl: async () => makeAudioBuffer(10),
+    });
+    const audio = createAudioManager({
+      getMusicVolume: () => 0.55,
+      getSfxVolume: () => 0.55,
+      bgmAudioEl: bgmEl,
+    });
+    audio.setBgmRawBytes(new Uint8Array([1, 2, 3, 4]).buffer);
+
+    const flushMicro = async () => {
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+    };
+
+    audio.tryStartBgm();
+    await flushMicro();
+    const ctx1 = contexts[0];
+    expect(ctx1.bufferSources.some((s) => s.loop)).toBe(true);
+
+    // Return from background while state deceitfully reports 'running' and currentTime stays frozen at 0
+    audio.suspendForBackground();
+    ctx1.state = 'running';
+    ctx1.suspend.mockClear();
+    ctx1.resume.mockClear();
+
+    audio.resumeFromBackground();
+    await flushMicro();
+
+    // After 150ms foreground settle -> suspend() -> resume() pipeline kick fires
+    await vi.advanceTimersByTimeAsync(160);
+    await flushMicro();
+    expect(ctx1.suspend).toHaveBeenCalledTimes(1);
+    expect(ctx1.resume).toHaveBeenCalledTimes(1);
+
+    // After another 260ms watchdog -> frozen currentTime triggers fresh AudioContext recreation from cached bytes
+    await vi.advanceTimersByTimeAsync(280);
+    await flushMicro();
+    expect(contexts.length).toBeGreaterThanOrEqual(2);
+    expect(contexts[1].state).toBe('running');
+    expect(contexts[1].bufferSources.some((s) => s.loop)).toBe(true);
+  });
+
+  it('sets audioSession=playback and recreates once synchronously on iOS WebKit gesture after background', async () => {
+    vi.useFakeTimers();
+    const audioSession = { type: 'auto' };
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15',
+      platform: 'iPhone',
+      maxTouchPoints: 5,
+      audioSession,
+    });
+
+    const { bgmEl, contexts, dispatchWindowEvent } = setupAudioEnv(false, {
+      initialState: 'running',
+      decodeImpl: async () => makeAudioBuffer(10),
+    });
+    const audio = createAudioManager({
+      getMusicVolume: () => 0.55,
+      getSfxVolume: () => 0.55,
+      bgmAudioEl: bgmEl,
+    });
+    audio.setBgmRawBytes(new Uint8Array([4, 5, 6, 7]).buffer);
+
+    const flushMicro = async () => {
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+    };
+
+    audio.tryStartBgm();
+    await flushMicro();
+    expect(audioSession.type).toBe('playback');
+    contexts[0].currentTime = 4.5;
+
+    audio.suspendForBackground();
+    await flushMicro();
+
+    // First gesture sequence on iOS (pointerdown + touchend + click) recreates AudioContext ONCE within 600ms cooldown
+    dispatchWindowEvent('pointerdown');
+    dispatchWindowEvent('touchend');
+    dispatchWindowEvent('click');
+    await flushMicro();
+
+    expect(contexts.length).toBe(2);
+    expect(contexts[1].state).toBe('running');
+    const lastBgmStart = contexts[1].bufferSources.filter((s) => s.loop).pop();
+    expect(lastBgmStart).toBeDefined();
+    expect(lastBgmStart?.start).toHaveBeenCalledWith(0, expect.closeTo(4.5, 2));
+  });
+
+  it('clears hardware recovery and disarms unlock when currentTime advances normally', async () => {
+    vi.useFakeTimers();
+    const { bgmEl, contexts, windowListeners } = setupAudioEnv(false, {
+      initialState: 'running',
+      decodeImpl: async () => makeAudioBuffer(10),
+    });
+    const audio = createAudioManager({
+      getMusicVolume: () => 0.55,
+      getSfxVolume: () => 0.55,
+      bgmAudioEl: bgmEl,
+    });
+    audio.setBgmRawBytes(new Uint8Array([2, 3, 4, 5]).buffer);
+
+    const flushMicro = async () => {
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+    };
+
+    audio.tryStartBgm();
+    await flushMicro();
+    audio.suspendForBackground();
+    await flushMicro();
+
+    audio.resumeFromBackground();
+    await flushMicro();
+    // Simulate healthy audio hardware advancing currentTime
+    contexts[0].currentTime += 0.25;
+    await vi.advanceTimersByTimeAsync(300);
+    await flushMicro();
+
+    expect(contexts.length).toBe(1);
+    const activeUnlockCount = [...windowListeners.values()].reduce((sum, set) => sum + set.size, 0);
+    expect(activeUnlockCount).toBe(0);
   });
 });

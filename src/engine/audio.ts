@@ -3,6 +3,29 @@ import { clamp01 } from '../platform/storage';
 
 const UNLOCK_EVENTS: readonly string[] = ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'];
 const DEFERRED_SFX_WINDOW_MS = 250;
+const RECREATE_COOLDOWN_MS = 600;
+const FOREGROUND_SETTLE_MS = 150;
+const CLOCK_WATCHDOG_MS = 260;
+const CLOCK_ADVANCE_EPSILON = 0.02;
+
+function isIosWebKit(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
+}
+
+function configureIosAudioSession(): void {
+  if (typeof navigator === 'undefined' || !('audioSession' in navigator)) return;
+  try {
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== 'playback') {
+      session.type = 'playback';
+    }
+  } catch {
+    // Ignore on platforms or WebKit versions without writable audioSession
+  }
+}
 
 // Shared perceptual volume curve: identical 0% (-Inf), 1% (-60 dB), 50% (-9.03 dB), 100% (0 dB) for BGM and SFX
 export function sliderToGain(vol: number): number {
@@ -56,6 +79,11 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   let bgmOffset = 0;
   let audioUnlockArmed = false;
   let isBackgrounded = false;
+  let needsHardwareRecovery = false;
+  let isPerformingPipelineKick = false;
+  let lastRecreateAt = -Infinity;
+  let resumeDelayTimer: ReturnType<typeof setTimeout> | null = null;
+  let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
 
   let sfxPreBus: GainNode | null = null;
   let sfxCompressor: DynamicsCompressorNode | null = null;
@@ -91,6 +119,52 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
 
   function hasAnyAudioEnabled(): boolean {
     return getMusicVolume() > 0 || getSfxVolume() > 0;
+  }
+
+  function clearRecoveryTimers(): void {
+    if (resumeDelayTimer !== null) {
+      clearTimeout(resumeDelayTimer);
+      resumeDelayTimer = null;
+    }
+    if (watchdogTimer !== null) {
+      clearTimeout(watchdogTimer);
+      watchdogTimer = null;
+    }
+  }
+
+  function startClockWatchdog(ctx: AudioContext): void {
+    if (watchdogTimer !== null) {
+      clearTimeout(watchdogTimer);
+      watchdogTimer = null;
+    }
+    const t0 = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+    watchdogTimer = setTimeout(() => {
+      watchdogTimer = null;
+      if (typeof window === 'undefined' || audioCtx !== ctx || isPageHidden() || !hasAnyAudioEnabled()) return;
+      if (isCtxRunning(ctx)) {
+        if (typeof ctx.currentTime === 'number' && ctx.currentTime - t0 >= CLOCK_ADVANCE_EPSILON) {
+          needsHardwareRecovery = false;
+          if (getMusicVolume() > 0 && !bgmPlayingWebAudio) {
+            tryStartBgm();
+          }
+          if (getMusicVolume() <= 0 || bgmPlayingWebAudio) {
+            disarmAudioUnlock();
+          }
+          return;
+        }
+        // WebKit zombie state: state reports 'running' while hardware clock stays frozen
+        needsHardwareRecovery = true;
+        armAudioUnlock();
+        if (nowMs() - lastRecreateAt >= RECREATE_COOLDOWN_MS) {
+          recoverZombieContextAndResume(getMusicVolume() > 0);
+        }
+        return;
+      }
+      if (needsCtxResume(ctx)) {
+        needsHardwareRecovery = true;
+        armAudioUnlock();
+      }
+    }, CLOCK_WATCHDOG_MS);
   }
 
   function detachStateChange(ctx: AudioContext): void {
@@ -159,6 +233,12 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
       if (audioCtx !== ctx) return;
       const state = ctx.state as string;
       if (state === 'interrupted' || state === 'suspended') {
+        if (isPerformingPipelineKick && state === 'suspended') {
+          return;
+        }
+        if (state === 'interrupted') {
+          needsHardwareRecovery = true;
+        }
         stopWebAudioBgm(false);
         if (!isPageHidden() && hasAnyAudioEnabled()) {
           armAudioUnlock();
@@ -178,10 +258,10 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
             if (audioCtx !== ctx || isPageHidden() || getMusicVolume() <= 0 || !isCtxRunning(ctx)) return;
             if (buf) {
               startWebAudioBgm(ctx, buf);
-              disarmAudioUnlock();
+              if (!needsHardwareRecovery) disarmAudioUnlock();
             }
           });
-        } else {
+        } else if (!needsHardwareRecovery) {
           disarmAudioUnlock();
         }
         return;
@@ -203,6 +283,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   }
 
   function createOrGetAudioContext(): AudioContext | null {
+    configureIosAudioSession();
     if (audioCtx && audioCtx.state === 'closed') {
       resetAudioContext(false);
     }
@@ -497,10 +578,23 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   }
 
   function recoverZombieContextAndResume(startBgm: boolean): void {
+    clearRecoveryTimers();
+    lastRecreateAt = nowMs();
     resetAudioContext(true);
     const fresh = createOrGetAudioContext();
     if (!fresh) return;
+    configureIosAudioSession();
     primeWebKitAudio(fresh);
+    if (getSfxVolume() > 0) {
+      ensureSfxBus(fresh);
+      void loadPlaceSfx(fresh);
+    }
+    if (isCtxRunning(fresh)) {
+      if (startBgm && getMusicVolume() > 0) {
+        tryStartBgm();
+      }
+      startClockWatchdog(fresh);
+    }
     if (typeof fresh.resume === 'function') {
       void fresh.resume()
         .then(() => {
@@ -510,14 +604,10 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
             return;
           }
           if (isCtxRunning(fresh)) {
-            if (getSfxVolume() > 0) {
-              ensureSfxBus(fresh);
-              void loadPlaceSfx(fresh);
-            }
-            if (startBgm && getMusicVolume() > 0) {
+            if (startBgm && getMusicVolume() > 0 && !bgmPlayingWebAudio) {
               tryStartBgm();
             }
-            disarmAudioUnlock();
+            startClockWatchdog(fresh);
           }
         })
         .catch(() => {
@@ -529,6 +619,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   function onAudioUnlockGesture(e: Event): void {
     if (isDocumentHidden()) return;
     isBackgrounded = false;
+    configureIosAudioSession();
     if (!hasAnyAudioEnabled()) {
       disarmAudioUnlock();
       return;
@@ -536,6 +627,16 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     const target = e.target as HTMLElement | null;
     const isMusicMuteClick = Boolean(target && target.closest && target.closest('#music-mute-btn'));
     const shouldStartBgm = getMusicVolume() > 0 && !isMusicMuteClick;
+
+    // On iOS WebKit, recreate a fresh AudioContext synchronously inside the first gesture after backgrounding
+    // so a zombie CoreAudio pipeline reporting state === 'running' gets cleanly replaced.
+    if (isIosWebKit() && needsHardwareRecovery && audioCtx && nowMs() - lastRecreateAt >= RECREATE_COOLDOWN_MS) {
+      recoverZombieContextAndResume(shouldStartBgm);
+      if (!audioCtx || !isCtxRunning(audioCtx)) {
+        armAudioUnlock();
+      }
+      return;
+    }
 
     const ctx = createOrGetAudioContext();
     if (!ctx) {
@@ -565,7 +666,11 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
               if (shouldStartBgm) {
                 tryStartBgm();
               }
-              disarmAudioUnlock();
+              if (needsHardwareRecovery) {
+                startClockWatchdog(ctx);
+              } else {
+                disarmAudioUnlock();
+              }
             }
           })
           .catch(() => {
@@ -580,7 +685,11 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
       if (shouldStartBgm) {
         tryStartBgm();
       }
-      disarmAudioUnlock();
+      if (needsHardwareRecovery) {
+        startClockWatchdog(ctx);
+      } else {
+        disarmAudioUnlock();
+      }
     }
   }
 
@@ -611,13 +720,13 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
         if (audioCtx !== ctx || isPageHidden() || getMusicVolume() <= 0 || !isCtxRunning(ctx)) return;
         if (buf) {
           startWebAudioBgm(ctx, buf);
-          disarmAudioUnlock();
+          if (!needsHardwareRecovery) disarmAudioUnlock();
           return;
         }
         if (bgmAudioEl && bgmAudioEl.paused) {
           bgmAudioEl.play().then(() => {
             if (isPageHidden()) bgmAudioEl.pause();
-            else if (isCtxRunning(ctx)) disarmAudioUnlock();
+            else if (isCtxRunning(ctx) && !needsHardwareRecovery) disarmAudioUnlock();
           }).catch(armAudioUnlock);
         }
       });
@@ -656,7 +765,10 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   }
 
   function suspendForBackground(): void {
+    clearRecoveryTimers();
+    isPerformingPipelineKick = false;
     isBackgrounded = true;
+    needsHardwareRecovery = true;
     pauseBgm();
     if (audioCtx && isCtxRunning(audioCtx) && typeof audioCtx.suspend === 'function') {
       try { void audioCtx.suspend().catch(() => {}); } catch { /* ignore */ }
@@ -669,14 +781,19 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   }
 
   function resumeFromBackground(): void {
+    clearRecoveryTimers();
+    isPerformingPipelineKick = false;
     isBackgrounded = false;
     if (isDocumentHidden()) return;
     if (!hasAnyAudioEnabled()) return;
     if (audioCtx && audioCtx.state === 'closed') {
       resetAudioContext(false);
     }
-    if (audioCtx && needsCtxResume(audioCtx) && typeof audioCtx.resume === 'function') {
+    const startClock = audioCtx && typeof audioCtx.currentTime === 'number' ? audioCtx.currentTime : 0;
+    if (needsHardwareRecovery || (audioCtx && !isCtxRunning(audioCtx))) {
       armAudioUnlock();
+    }
+    if (audioCtx && needsCtxResume(audioCtx) && typeof audioCtx.resume === 'function') {
       const ctx = audioCtx;
       void ctx.resume()
         .then(() => {
@@ -684,9 +801,8 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
           if (isCtxRunning(ctx)) {
             if (getMusicVolume() > 0) {
               tryStartBgm();
-            } else {
-              disarmAudioUnlock();
             }
+            startClockWatchdog(ctx);
           }
         })
         .catch(() => {
@@ -694,11 +810,58 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
           armAudioUnlock();
           if (getMusicVolume() > 0) tryStartBgm();
         });
-      return;
-    }
-    if (getMusicVolume() > 0) {
+    } else if (getMusicVolume() > 0) {
       tryStartBgm();
     }
+
+    resumeDelayTimer = setTimeout(() => {
+      resumeDelayTimer = null;
+      if (typeof window === 'undefined' || isPageHidden() || !hasAnyAudioEnabled() || !audioCtx) return;
+      const ctx = audioCtx;
+      if (isCtxRunning(ctx) && typeof ctx.currentTime === 'number' && ctx.currentTime - startClock >= CLOCK_ADVANCE_EPSILON) {
+        needsHardwareRecovery = false;
+        if (getMusicVolume() > 0 && !bgmPlayingWebAudio) {
+          tryStartBgm();
+        }
+        if (getMusicVolume() <= 0 || bgmPlayingWebAudio) {
+          disarmAudioUnlock();
+        }
+        return;
+      }
+      if (needsCtxResume(ctx) && typeof ctx.resume === 'function') {
+        void ctx.resume()
+          .then(() => {
+            if (audioCtx === ctx && !isPageHidden() && isCtxRunning(ctx)) {
+              if (getMusicVolume() > 0) tryStartBgm();
+              startClockWatchdog(ctx);
+            }
+          })
+          .catch(() => {
+            if (!isPageHidden()) armAudioUnlock();
+          });
+      } else if (isCtxRunning(ctx) && needsHardwareRecovery && typeof ctx.suspend === 'function' && typeof ctx.resume === 'function') {
+        // Delayed suspend -> resume cycle unfreezes WebKit's CoreAudio pipeline after rapid app switches
+        isPerformingPipelineKick = true;
+        stopWebAudioBgm(false);
+        void ctx.suspend()
+          .then(() => {
+            isPerformingPipelineKick = false;
+            if (audioCtx !== ctx || isPageHidden()) return undefined;
+            return ctx.resume();
+          })
+          .then(() => {
+            if (audioCtx !== ctx || isPageHidden()) return;
+            if (isCtxRunning(ctx)) {
+              if (getMusicVolume() > 0) tryStartBgm();
+              startClockWatchdog(ctx);
+            }
+          })
+          .catch(() => {
+            isPerformingPipelineKick = false;
+            if (!isPageHidden()) armAudioUnlock();
+          });
+      }
+    }, FOREGROUND_SETTLE_MS);
   }
 
   function syncMusicVolume(vol: number): void {

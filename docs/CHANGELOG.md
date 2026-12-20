@@ -1,5 +1,11 @@
 # История изменений (CHANGELOG)
 
+## `1.4.7` — Исправление «зомби»-`AudioContext` в iOS Safari после переключения приложений
+- **Было (`1.4.6`):** на iPhone после выхода в другое приложение и быстрого возврата в Safari WebKit мог отсоединить аппаратный тракт CoreAudio, оставив `AudioContext.state === 'running'` при полной тишине (зависший `currentTime`); код не выставлял `navigator.audioSession.type = 'playback'`, не выполнял отложенный перезапуск `suspend() → resume()`, не проверял движение часов `currentTime` и не пересоздавал `AudioContext` на первом жесте iOS после возврата из фона.
+- **Стало:**
+  - В `src/engine/audio.ts` добавлены: `configureIosAudioSession()` (`navigator.audioSession.type = 'playback'`); флаг `needsHardwareRecovery` при сворачивании / `'interrupted'`; отложенный на `150ms` перезапуск `suspend() → resume()` при возврате (приём Phaser/WebKit против гонки CoreAudio); watchdog на `260ms`, который отслеживает реальный прогресс `ctx.currentTime` и пересоздаёт «зомби»-контекст с замершими часами из кешированных `rawBytes`; синхронное пересоздание `AudioContext` внутри первого жеста игрока на iOS WebKit после фона (кулдаун `600ms`, сохранение `bgmOffset`).
+  - **Тесты:** добавлены 3 сценария в `tests/audio.test.ts` (итого **9 файлов, 55 тестов Vitest**).
+
 ## `1.4.6` — Надёжное восстановление звука (iOS Safari, Android, desktop), фикс Range-аудио в SW и вьюпорт-прокси вибрации iOS
 - **Было (`1.4.5`):** после сворачивания браузера, переключения приложений, звонка, Siri или `blur` без ответного `focus` звук и музыка могли пропадать: не обрабатывались состояния WebKit `'interrupted'` и `'closed'`, разблокировка привязывалась только к музыке (режим «только SFX» мог остаться без звука) и не включала `touchend`/`pointerup`, `isBackgrounded` залипал после `blur`, при перезапуске BGM сбрасывался на начало, неудачный `decodeAudioData` кэшировался навсегда; Service Worker мог перехватывать Safari `Range`-запросы к аудио (`206 Partial Content`); прокси-переключатель вибрации `.sr-haptic-proxy` находился за пределами экрана (`top: -100px; left: -100px;`), из-за чего WebKit мог пропускать тактильный отклик.
 - **Стало:**
