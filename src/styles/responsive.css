@@ -32,7 +32,7 @@
 /* Small iPhones (e.g., iPhone SE 375x667) */
 @media (max-height: 680px) {
   :root {
-    --board-size: min(85vw, 50dvh, 410px);
+    --board-size: min(84vw, 48dvh, 400px);
     --board-gap: 4px;
     --board-pad: 10px;
   }
@@ -40,7 +40,7 @@
     gap: 6px;
   }
   .tray {
-    height: 98px;
+    height: 112px;
     padding: 8px;
   }
   .tray-hint {
@@ -101,54 +101,90 @@
   }
 }
 
-/* Compact mobile landscape */
+/* Compact mobile landscape — side-by-side 2-column native layout */
 @media (max-height: 520px) and (orientation: landscape) {
   :root {
-    --board-size: min(48vw, 56dvh, 300px);
-    --board-gap: 3px;
-    --board-pad: 8px;
+    --board-size: min(44vw, 76dvh, 290px);
+    --board-gap: 4px;
+    --board-pad: 9px;
   }
   .app-shell {
-    gap: 4px;
+    max-width: min(100%, 720px);
+    display: grid;
+    grid-template-columns: auto minmax(295px, 1fr);
+    grid-template-rows: 1fr auto auto auto 1fr;
+    align-items: center;
+    justify-items: center;
+    column-gap: 14px;
+    row-gap: 8px;
+  }
+  .board-stage {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    width: auto;
   }
   .hud {
-    padding: 5px 8px;
-    border-radius: 14px;
+    grid-column: 2;
+    grid-row: 2;
+    max-width: 340px;
+    padding: 7px 8px 7px 12px;
+    border-radius: 16px;
+    gap: 6px;
   }
   .brand-title {
-    font-size: 15px;
+    font-size: 16px;
+  }
+  .scores {
+    gap: 4px;
   }
   .score-pill {
     min-width: 48px;
-    padding: 2px 7px;
+    padding: 3px 6px;
+    border-radius: 11px;
+  }
+  .score-label {
+    font-size: 8.5px;
   }
   .score-num {
-    font-size: 13px;
+    font-size: 14px;
+  }
+  .hud-actions {
+    gap: 4px;
   }
   .icon-btn {
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+  }
+  .icon-btn svg {
+    width: 15px;
+    height: 15px;
   }
   .combo-bar {
-    height: 18px;
+    grid-column: 2;
+    grid-row: 3;
+    height: 22px;
   }
   .tray {
-    height: 76px;
-    padding: 6px;
-    border-radius: 14px;
+    grid-column: 2;
+    grid-row: 4;
+    max-width: 340px;
+    height: 112px;
+    padding: 8px;
+    border-radius: 18px;
   }
   .tray-hint {
     display: none;
   }
   #banner-layer {
-    top: -22px;
+    top: -12px;
+    width: min(88vw, 310px);
   }
   .top-banner {
-    padding: 4px 12px 5px;
+    padding: 5px 14px 6px;
     border-radius: 14px;
   }
   .top-banner-title {
-    font-size: 16px;
+    font-size: 18px;
   }
 }

@@ -2,7 +2,7 @@
 
 Уютный пазл `8×8` в стиле Block Blast с пастельными 3D-котиками, комбо-баннерами, прозрачными мыльными пузыриками, выровненным звуком и локальной таблицей лидеров.
 
-- **Версия:** `v1.0.0` (единый стандарт [SemVer](docs/VERSIONING.md))
+- **Версия:** `v1.0.1` (единый стандарт [SemVer](docs/VERSIONING.md))
 - **Живая версия:** [https://kotikoty.vercel.app](https://kotikoty.vercel.app)
 - **Релизы:** [GitHub Releases](https://github.com/fzlxd/kotikoty/releases)
 
