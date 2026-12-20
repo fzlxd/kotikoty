@@ -1,4 +1,4 @@
-# kotikoty — документация (`v1.4.3`)
+# kotikoty — документация (`v1.4.8`)
 
 Пазл-игра в стиле Block Blast (поле `8×8`) с пастельными 3D-котиками, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, выровненным звуком, автоматическими бесшовными обновлениями, онбордингом игрока с выбором котика, фильтром матов (RU/EN) и общей онлайн-таблицей лидеров (Топ-10) только для настоящих игроков.
 
@@ -9,7 +9,7 @@ kotikoty/
 ├── index.html                  # Точка входа с PWA/Apple мета-тегами и разметкой
 ├── AGENTS.md                   # Инструкции и 3-уровневые правила для ИИ-агентов (AAIF)
 ├── .github/workflows/ci.yml    # CI-проверка (typecheck, test:ci, build, hygiene & ESM guard)
-├── package.json                # Единый источник версии (1.4.3), скрипты и зависимости
+├── package.json                # Единый источник версии (1.4.8), скрипты и зависимости
 ├── tsconfig.json               # Строгий TypeScript 7-конфиг (включает src, api, tests)
 ├── vite.config.ts              # Vite 8 (base: './', __APP_VERSION__, генерация version.json & sw.js)
 ├── capacitor.config.ts         # Конфиг Capacitor 9 для iOS (SPM) и Android
@@ -41,7 +41,7 @@ kotikoty/
 │   │   ├── nativeBridge.ts     # Фасад Capacitor 9 (Haptics Вкл/Выкл, StatusBar, SplashScreen)
 │   │   └── updater.ts          # Автообновление в простое + индикатор во время партии + OtaAdapter
 │   ├── engine/                 # Движок эффектов, аудио и загрузки
-│   │   ├── audio.ts            # Кривая pow(v, 1.5), SFX-шина с компрессором, BGM/SFX
+│   │   ├── audio.ts            # Кривая pow(v, 1.5), SFX-шина, автопауза и единое восстановление
 │   │   ├── fx.ts               # Два canvas: искры поля и спрайт мыльных пузыриков 96×96
 │   │   └── preloader.ts        # Взвешенная предзагрузка картинок, звука и шрифтов
 │   ├── ui/renderer.ts          # Безопасный DOM-рендер (textContent), попапы, баннеры, empty state
@@ -62,6 +62,7 @@ kotikoty/
 - Папки и файлы кода: `kebab-case` для CSS (`responsive.css`) и `camelCase` для TS (`nativeBridge.ts`).
 - Документация: `UPPER_SNAKE_CASE.md` в папке `docs/`.
 - TypeScript: строгий режим (`strict: true`, `noUnusedLocals`, `noUnusedParameters`), никаких глобальных переменных в `window`.
+- Единое дерево модулей и отсутствие дублей: строгий поток зависимостей `core` → `platform` → `engine` → `ui` → `main`; кроссплатформенная логика строится на feature-detection и поведении движка (без UA-костылей в `core/` и `engine/`); мёртвые ветки, дублирующиеся хелперы и служебный мусор удаляются сразу.
 - Относительные импорты внутри `api/` (`"type": "module"`): **всегда** с явным расширением `.js` (`./_leaderboardLogic.js`, `../src/core/profanity.js`).
 - Безопасность DOM: никаких шаблонных `innerHTML` с пользовательскими строками — только `createElement` + `textContent`.
 - Чистота продакшен-данных: тестовые/мок/демо-записи запрещены в `src/`, `public/`, `dist/` и не должны оставаться в живом Upstash Redis — все фикстуры живут строго в `tests/`.

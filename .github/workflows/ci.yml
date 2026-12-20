@@ -37,6 +37,7 @@ jobs:
             if (version.version !== pkg.version) throw new Error('version.json mismatch');
             const sw = fs.readFileSync('dist/sw.js', 'utf8');
             if (!sw.includes(\"/api/\")) throw new Error('dist/sw.js is missing /api/ bypass');
+            if (!sw.includes(\"req.headers.has('range')\")) throw new Error('dist/sw.js is missing Range request bypass');
             if (!sw.includes(\"cache: 'reload'\")) throw new Error('dist/sw.js is missing cache: reload precache');
             for (const f of fs.readdirSync('api').filter((n) => n.endsWith('.ts'))) {
               const src = fs.readFileSync(path.join('api', f), 'utf8');
@@ -47,4 +48,5 @@ jobs:
             }
           "
           ! grep -rnE "STARTER_LEADERBOARD|update-toast|haptics-slider" src/ public/ index.html dist/
+          ! grep -rnE "isIosWebKit|console\\.log|@ts-ignore|@ts-expect-error" src/ api/
           ! grep -rnE "^[[:space:]]*(-webkit-)?backdrop-filter[[:space:]]*:" src/styles/
