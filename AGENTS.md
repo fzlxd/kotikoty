@@ -1,12 +1,13 @@
 # AGENTS.md — kotikoty
 
-Pastel 8×8 Block Blast puzzle game (Russian UI). Web/PWA deployed to Vercel (`https://kotikoty.vercel.app`) with seamless background updates (`sw.js` + `version.json`) and structured for Capacitor 9 packaging (iOS App Store & Google Play).
+Pastel 8×8 Block Blast puzzle game (Russian UI). Web/PWA deployed to Vercel (`https://kotikoty.vercel.app`) with automatic idle/refresh seamless updates (`sw.js` + `version.json`), shared global Top-10 leaderboard (`Upstash Redis` `fra1` via `/api/leaderboard`), RU/EN profanity filter, and structured for Capacitor 9 packaging (iOS App Store & Google Play).
 
 ## Stack
 - **TypeScript 7** (`strict`, `noUnusedLocals`, `noUnusedParameters`)
 - **Vite 8** (`base: './'`, build-generated `dist/version.json` & `dist/sw.js`)
 - **Vitest 5** (unit tests in `tests/`)
 - **Capacitor 9** (`@capacitor/core`, `haptics`, `status-bar`, `splash-screen`)
+- **Vercel Functions + Upstash Redis** (`@upstash/redis`, `@vercel/functions`)
 
 ## Commands
 ```bash
@@ -20,7 +21,7 @@ npm run cap:sync     # build + npx cap sync (after cap add ios/android)
 ## Architecture Boundaries
 - `src/core/` (`constants`, `rules`, `balance`, `integrity`, `profanity`): **pure game logic only**. Never import DOM APIs, `window`, or Capacitor here (`profanity.ts` is shared between client and `api/`).
 - `api/` (`leaderboard.ts`, `_leaderboardLogic.ts`): Node.js Vercel Functions backed by Upstash Redis (`KV_REST_API_URL` / `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_*`). Underscore-prefixed helpers are not HTTP routes.
-- `src/platform/` (`storage`, `nativeBridge`, `updater`, `leaderboardApi`): Web ↔ Native boundary. All persistence, sanitization, haptics, global API sync, and seamless update lifecycle go through here.
+- `src/platform/` (`storage`, `nativeBridge`, `updater`, `leaderboardApi`): Web ↔ Native boundary. All persistence, sanitization, reset epoch, haptics, global API sync, and seamless update lifecycle go through here.
 - `src/engine/` (`audio`, `fx`, `preloader`): media, dual-canvas soap bubbles/particles, and weighted preloader.
 - `src/ui/renderer.ts`: DOM construction via `createElement` + `textContent` only.
 - `public/`: static assets loaded with relative `./` paths (`./assets/...`, `./icons/...`, `./manifest.webmanifest`). Do NOT place runtime files in root `assets/`.
@@ -29,15 +30,17 @@ npm run cap:sync     # build + npx cap sync (after cap add ios/android)
 ## Three-Tier Guardrails (Mandatory)
 
 ### NEVER (Immediate Violation)
-- **Never ship test, mock, demo, or pre-seeded user data** (fake leaderboard rows, dummy profiles, debug fixtures) into `src/`, `public/`, `index.html`, or `dist/`. Always render genuine empty states and strip legacy seeded rows on load. *(Learned from v1.0–v1.1.1 regression where `STARTER_LEADERBOARD` leaked into production.)*
-- **Never force-reload or swap active game bundles mid-match.** Background downloads must stay in `waiting` state (PWA) or queued bundle state (OTA) and activate only via user click or safe state boundaries (`Играть снова` / `Новая игра`).
+- **Never ship test, mock, demo, or pre-seeded user data** (fake leaderboard rows, dummy profiles, debug fixtures) into `src/`, `public/`, `index.html`, or `dist/`, and **never leave QA test records in live Upstash Redis** (always clean up QA IDs in `finally`; never wipe real players unless explicitly asked). *(Learned from v1.0–v1.1.1 regression where `STARTER_LEADERBOARD` leaked into production.)*
+- **Never force-reload or swap active game bundles mid-match.** Active games must finish uninterrupted.
+- **Never re-introduce `#update-toast` (bottom update bar) or `#haptics-slider` (vibration intensity slider).** Vibration is ON/OFF switch only (`role="switch"`). Updates install automatically on refresh/idle and show `#settings-update-dot` + `#settings-update-btn` strictly when a newer version ships mid-match.
+- **Never run automated browser tests with audible sound** — always pass `--mute-audio` to headless Chrome/browsers.
 - **Never leave stray/garbage files** (`.DS_Store`, unused exports, dead CSS, raw unoptimized audio/images, temp scripts) in the repo or commit `dist/`, `node_modules/`, `.vercel/`, or `.env*`.
 - **Never violate CSP or security invariants:** `vercel.json` enforces `script-src 'self'; worker-src 'self'; style-src 'self'; upgrade-insecure-requests`. No inline `<script>`, inline `style="..."`, `innerHTML`, `eval`, or `window.*` globals.
 - **Never call `navigator.vibrate` or `@capacitor/haptics` outside `src/platform/nativeBridge.ts`**, and never register browser Service Workers inside native Capacitor (`isNative === true`).
 - **Never re-introduce heavy `backdrop-filter: blur(...)` or per-tile `filter: drop-shadow(...)`** on hot game surfaces/sprites — use pre-baked sprites and 3D clay CSS borders/shadows for smooth mobile GPU performance.
 
 ### ASK FIRST
-- Changing `localStorage` key schemas in a backwards-incompatible way (always write non-destructive migrations first).
+- Changing `localStorage` key schemas in a backwards-incompatible way or triggering a full user reset (`USER_RESET_EPOCH` + Upstash Redis wipe).
 - Adding or upgrading native Capacitor plugins (breaks OTA JS compatibility with already-installed App Store / Google Play binaries; requires raising `MIN_NATIVE_VERSION`).
 - Adding new external dependencies, analytics, or backend endpoints.
 
@@ -45,6 +48,8 @@ npm run cap:sync     # build + npx cap sync (after cap add ios/android)
 - **Read `AGENTS.md` and the relevant `docs/` files before editing** so changes stay consistent with established naming (`camelCase` TS, `kebab-case` CSS, `UPPER_SNAKE_CASE` docs), module boundaries, CSS order, and existing mechanics.
 - **Isolate test fixtures strictly inside `tests/`** — never import test helpers or fake records from `src/`.
 - **Single version source:** Only edit `"version"` in `package.json` (SemVer `X.Y.Z`) and run `npm install --package-lock-only`. `vite.config.ts` injects `__APP_VERSION__` and emits `dist/version.json` + `dist/sw.js` automatically.
+- **`api/` Node ESM imports (`"type": "module"`):** Always use explicit `.js` extensions on relative imports inside `api/` (`./_leaderboardLogic.js`, `../src/core/profanity.js`) so Vercel Node ESM never throws `ERR_MODULE_NOT_FOUND`.
+- **Core product invariants:** Centered 3D `kotikoty` logo; puffy 3D cartoon style with multi-tone game SVG icons; 5-cat avatar picker (`kotikoty_player_avatar_v1`); shared global Top-10 leaderboard (`Upstash Redis` `fra1`, `#11+` own row under `•••`, offline fallback); RU/EN + translit + evasion profanity filter (`src/core/profanity.ts`) enforced on both client and server.
 - **Audio loudness:** Reference is `bgm.mp3` (`-18.42 dBFS` active RMS). `place.wav` is DSP-normalized (`-18.29 dBFS`). BGM & SFX share `sliderToGain(v) = v^1.5` (`0%=-Inf, 1%=-60dB, 50%=-9.03dB, 100%=0dB`). New SFX must route through `sfxPreBus` and match `-18.4 ± 1.5 dBFS` active RMS without clipping.
-- **Visual placement & perf:** `#banner-layer` lives inside `.board-stage` (`top: -32px`). Per-tile drag shine uses `.drag-piece .cat-tile.will-clear`. Keep hot animations GPU-only (`transform`, `opacity`).
-- **Docs & verification before releasing:** Follow [docs/VERSIONING.md](docs/VERSIONING.md), update affected files in `docs/`, prepend a «было → стало» entry in `docs/CHANGELOG.md`, run `npm run typecheck && npm run test:ci && npm run build && npm audit`, check `dist/version.json` + `dist/sw.js`, and verify the live site with positive + negative/edge-case browser tests and visual screenshot inspection.
+- **Visual placement, perf & cross-browser invariants:** `#banner-layer` lives inside `.board-stage` (`top: -38px` desktop, `-30px` small phones, `-12px` landscape); per-tile drag shine uses `.drag-piece .cat-tile.will-clear`; keep hot animations GPU-only (`transform`, `opacity`). Provide `vh` fallbacks before `dvh` (`@supports (height: 100dvh)`), `button, input { font-family: inherit }`, `font-size >= 16px` on text inputs (prevents iOS Safari zoom), `-webkit-text-fill-color: transparent` + `text-shadow: none` on gradient text, standard `font-weight` (`700/800/900`), `-webkit-clip-path`, `::-moz-range-track`, guard `ctx.roundRect`, and separate `"any"` / `"maskable"` entries in `public/manifest.webmanifest`.
+- **Docs & silent verification before releasing:** Follow [docs/VERSIONING.md](docs/VERSIONING.md), update `README.md`, `AGENTS.md`, and affected files in `docs/`, prepend a «было → стало» entry in `docs/CHANGELOG.md`, run `npm run typecheck && npm run test:ci && npm run build && npm audit`, check `dist/version.json` + `dist/sw.js`, and verify the live site silently (`--mute-audio`) with positive + negative/edge-case tests, screenshot inspection, and clean Redis (zero QA entries left).

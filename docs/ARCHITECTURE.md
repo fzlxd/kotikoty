@@ -7,14 +7,19 @@ index.html
   └── src/main.ts (оркестратор, состояние партии, ввод, импорт 6 CSS-слоёв)
         ├── src/types/game.ts        (общие интерфейсы, типы релизного манифеста и OTA)
         ├── src/core/                (100% чистая логика, без DOM и Capacitor)
-        │     ├── constants.ts       (конфиг, 37 фигур, фразы, пути ./assets/...)
+        │     ├── constants.ts       (конфиг, 37 фигур, фразы, пути ./assets/..., USER_RESET_EPOCH)
         │     ├── rules.ts           (математика поля, очки, группы очисток, баннеры)
         │     ├── balance.ts         (адаптивная генерация троек и спасение)
-        │     └── integrity.ts       (подписанный конверт localStorage + runLedger)
+        │     ├── integrity.ts       (подписанный конверт localStorage + runLedger)
+        │     └── profanity.ts       (общий RU/EN/транслит фильтр матов для клиента и api/)
+        ├── api/                     (Node.js Vercel Functions, явные .js ESM-импорты)
+        │     ├── leaderboard.ts     (GET/POST /api/leaderboard, Upstash Redis, rate limit)
+        │     └── _leaderboardLogic.ts (валидация, SHA-256 токены, tie-break)
         ├── src/platform/            (граница Web ↔ Capacitor Native)
-        │     ├── storage.ts         (санитизация, миграция, очистка legacy seeded, настройки)
-        │     ├── nativeBridge.ts    (Haptics, StatusBar, SplashScreen + web fallback)
-        │     └── updater.ts         (Service Worker lifecycle + OtaAdapter + semver-проверки)
+        │     ├── storage.ts         (санитизация, миграция, USER_RESET_EPOCH, настройки)
+        │     ├── leaderboardApi.ts  (клиент глобального Топ-10 с офлайн-fallback)
+        │     ├── nativeBridge.ts    (Haptics Вкл/Выкл, StatusBar, SplashScreen + web fallback)
+        │     └── updater.ts         (автообновление в простое + индикатор в партии + OtaAdapter)
         ├── src/engine/
         │     ├── audio.ts           (BGM + place.wav + SFX-шина с компрессором)
         │     ├── fx.ts              (canvas искр + canvas прозрачных пузыриков)
@@ -29,7 +34,7 @@ index.html
 Импортируются в `src/main.ts` в строгом каскадном порядке (Vite объединяет их в один минифицированный CSS-файл без водопадов запросов):
 
 1. `tokens.css` — палитра, переменные `safe-area-inset-*`, блокировка rubber-band/callout на iOS, standalone-фикс `100vh`, каркас `.app-shell`.
-2. `board.css` — HUD, поле `8×8`, глянцевый блеск `.cat-shine` / `.cat-glint`, GPU-анимация схождения `.cell.clearing`, попапы `#callouts-layer`, верхние баннеры `#banner-layer` (внутри `.board-stage`, `top: -32px`, без перекрытия `.hud`).
+2. `board.css` — HUD, поле `8×8`, глянцевый блеск `.cat-shine` / `.cat-glint`, GPU-анимация схождения `.cell.clearing`, попапы `#callouts-layer`, верхние баннеры `#banner-layer` (внутри `.board-stage`, `top: -38px` desktop, `-30px` small phones, `-12px` landscape, без перекрытия `.hud`).
 3. `tray.css` — лоток фигур (раздельные `.tray-spawn` и `.tray-return`), `#drag-layer` и `#bubble-canvas`.
 4. `modals.css` — единый пастельный стиль модалок с безопасными отступами `safe-area-inset-*` и строкой версии `.settings-version`.
 5. `loader.css` — экран загрузки с двумя SVG-котиками и безопасными отступами.
@@ -99,7 +104,7 @@ index.html
 5. **Готовность к мобильному OTA (`OtaAdapter`):**
    - `updater.ts` принимает адаптер нативных обновлений (`notifyAppReady`, `checkForUpdate`, `applyPendingUpdate`) и экспортирует чистые проверки `isNativeCompatible(currentNative, minNative)` для безопасной совместимости JS-бандла с установленным бинарником iOS/Android.
 
-## Общая онлайн-таблица лидеров и модерация имён (`v1.4.0`)
+## Общая онлайн-таблица лидеров и модерация имён (`v1.4.0–v1.4.3`)
 
 - **Сервер (`api/leaderboard.ts`, `api/_leaderboardLogic.ts`):** Node.js Vercel Function на Fluid Compute + **Upstash Redis** (`kotikoty-leaderboard`, `fra1`, Free tier):
   - `kotikoty:lb:zset` — Sorted Set (`score * 1000 + maxCombo`, мгновенный Топ-10 и честный tie-break по комбо);
@@ -111,3 +116,12 @@ index.html
   - Одноразовый сброс базы игроков управляется константой `USER_RESET_EPOCH` (`src/core/constants.ts`) и `applyUserResetEpochIfNeeded()` (`src/platform/storage.ts`) — сбрасывает имя, аватарку, токены, рекорды и локальные таблицы при обновлении эпохи, сохраняя настройки звука и вибрации.
   - Синхронизация запускается при открытии «Таблицы лидеров», на `Game Over`, при новом рекорде (троттлинг `>= 8 с`) и при смене имени/котика. При отсутствии сети игра мгновенно показывает локальный подписанный рейтинг.
 - **Фильтр нецензурной лексики (`src/core/profanity.ts`):** чистый общий модуль для клиента и сервера — маскирование безопасных слов (защита от ложных срабатываний Сканторпа), транслитерация гомоглифов/leetspeak в обе стороны (Cyrillic ↔ Latin), склейка разнесённых букв (`х у й`), схлопывание повторов (`хуууй`) и точная проверка коротких слов.
+
+## Кроссбраузерность и совместимость устройств (`v1.4.2`)
+
+- `vh`-фолбеки перед каждым `dvh` (`@supports (height: 100dvh)`) для старых iOS Safari (< 15.4) и Android WebView.
+- `button, input { font-family: inherit; }`, стандартный `font-weight: 800`, `font-size: 16px` на `#player-name-input` (исключает автозум в iOS Safari).
+- Белая обводка логотипа `.brand-title` через `text-shadow` по умолчанию + `@supports (paint-order: stroke fill)`.
+- `-webkit-text-fill-color: transparent` и `text-shadow: none` на градиентных баннерах и логотипе прелоадера.
+- `-webkit-clip-path` для `.cat-glint`, `-webkit-overflow-scrolling: touch`, `::-moz-range-track` для Firefox, `transform` вместо standalone `scale` в `.toy-switch`.
+- Fallback `ctx.rect()` при отсутствии `ctx.roundRect()` в `src/engine/fx.ts` и раздельные записи `"any"` / `"maskable"` в `public/manifest.webmanifest`.

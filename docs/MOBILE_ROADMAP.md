@@ -2,7 +2,7 @@
 
 Проект `kotikoty` построен на `TypeScript 7 + Vite 8 (base: './') + Capacitor 9`, поэтому вся сборка `dist/` напрямую переиспользуется в нативных контейнерах **iOS (WKWebView)** и **Android (WebView)** без переписывания кода игры.
 
-## Что уже подготовлено в v1.3.0
+## Что уже подготовлено в v1.4.3
 - `capacitor.config.ts` (`appId: app.kotikoty.game`, `webDir: dist`, `contentInset: 'never'`, `overlaysWebView: true`, `backgroundColor: '#f2ebff'`).
 - `src/platform/nativeBridge.ts` — единый фасад для `@capacitor/haptics` (тумблер Вкл/Выкл + анти-усталостный троттлинг), `@capacitor/status-bar`, `@capacitor/splash-screen` с безопасным fallback для браузера.
 - `src/platform/updater.ts` — готовый интерфейс `OtaAdapter` (`notifyAppReady`, `checkForUpdate`, `applyPendingUpdate`) и проверка совместимости `minNativeVersion` (браузерный SW автоматически отключается внутри Capacitor).
@@ -43,11 +43,11 @@
    - Соберите подписанный **AAB** (`Build -> Generate Signed Bundle / APK`) и загрузите в **Google Play Console**.
 
 ## Рекомендации для будущих релизов
-- **Глобальный онлайн-лидерборд (уже подключён в `v1.4.0`):** нативные сборки Capacitor автоматически обращаются к `https://kotikoty.vercel.app/api/leaderboard` (`CORS` разрешает `capacitor://localhost` и `https://localhost`). При желании позже можно дополнительно связать рекорды с Game Center / Play Games Services.
+- **Глобальный онлайн-лидерборд и фильтр матов (подключены в `v1.4.0–v1.4.3`):** нативные сборки Capacitor автоматически обращаются к `https://kotikoty.vercel.app/api/leaderboard` (`CORS` разрешает `capacitor://localhost` и `https://localhost`); общий модуль `src/core/profanity.ts` проверяет имена на клиенте и сервере, а одноразовый сброс базы управляется через `USER_RESET_EPOCH`. При желании позже можно дополнительно связать рекорды с Game Center / Play Games Services.
 - **Оплата и реклама (если понадобятся):** использовать только нативные SDK-плагины сторов (например, RevenueCat / официальный AdMob Capacitor plugin), никогда не использовать веб-чекаут для цифровых товаров.
 - **Бесшовные OTA-обновления (рекомендуемая схема):** подключить `@capgo/capacitor-updater` (или Capawesome Live Update) через готовый интерфейс `OtaAdapter` в `src/platform/updater.ts`:
   1. При старте обязательно вызывать `notifyAppReady()` — если новый бандл упадёт при запуске, плагин автоматически откатит игру на предыдущую рабочую версию.
-  2. Новые веб-бандлы (`dist/`) скачиваются тихо в фоне и применяются **только** по нажатию плашки «Обновить» или между партиями (`Играть снова` / `Новая игра`).
+  2. Новые веб-бандлы (`dist/`) скачиваются тихо в фоне: в простое/при запуске ставятся автоматически, а во время активной партии ждут завершения — игрок видит точку на шестерёнке и кнопку внутри «Настроек» (плюс авто-применение по «Играть снова» / «Новая игра»).
   3. Сверять `version.json → minNativeVersion` с версией бинарника: JS/CSS/баланс/ассеты обновляются по OTA, а любые изменения нативных Capacitor-плагинов идут через App Store Phased Release и Google Play Staged Rollout.
   4. Соблюдать **Apple App Store Review Guideline 2.5.2** и правила Google Play: OTA меняет только HTML/JS/CSS-слой без изменения основного назначения приложения и без обхода биллинга сторов.
 - **Звук в iOS:** перед выпуском протестировать на физическом iPhone переключатель бесшумного режима (Silent Switch) и возврат из фона (`visibilitychange` / `App.addListener('appStateChange')`).

@@ -28,11 +28,23 @@ jobs:
           test -f dist/sw.js
           node -e "
             const fs = require('node:fs');
+            const path = require('node:path');
             const html = fs.readFileSync('dist/index.html', 'utf8');
             if (/\\sstyle=\\s*[\"']/i.test(html)) throw new Error('Inline style attribute found in dist/index.html');
             if (/<script(?![^>]*\\bsrc=)[^>]*>/i.test(html)) throw new Error('Inline script tag found in dist/index.html');
             const version = JSON.parse(fs.readFileSync('dist/version.json', 'utf8'));
             const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
             if (version.version !== pkg.version) throw new Error('version.json mismatch');
+            const sw = fs.readFileSync('dist/sw.js', 'utf8');
+            if (!sw.includes(\"/api/\")) throw new Error('dist/sw.js is missing /api/ bypass');
+            if (!sw.includes(\"cache: 'reload'\")) throw new Error('dist/sw.js is missing cache: reload precache');
+            for (const f of fs.readdirSync('api').filter((n) => n.endsWith('.ts'))) {
+              const src = fs.readFileSync(path.join('api', f), 'utf8');
+              const matches = src.matchAll(/from\\s+['\"](\\.\\.?\\/[^'\"]+)['\"]/g);
+              for (const m of matches) {
+                if (!m[1].endsWith('.js')) throw new Error('Extensionless ESM import in api/' + f + ': ' + m[1]);
+              }
+            }
           "
-          ! grep -rn "STARTER_LEADERBOARD" src/ public/ index.html dist/
+          ! grep -rnE "STARTER_LEADERBOARD|update-toast|haptics-slider" src/ public/ index.html dist/
+          ! grep -rnE "^[[:space:]]*(-webkit-)?backdrop-filter[[:space:]]*:" src/styles/
