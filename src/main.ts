@@ -8,8 +8,8 @@ import './styles/responsive.css';
 import type { BoardMetrics, Grid, GridCoord, LeaderboardEntry, ModalReturnTarget, NameModalMode, TrayPiece } from './types/game';
 import {
   ALL_CLEAR_BONUS,
+  CAT_PALETTES,
   COMBO_GRACE_MOVES,
-  DEFAULT_HAPTICS_INTENSITY,
   DEFAULT_MUSIC_VOL,
   DEFAULT_SFX_VOL,
   GRID_SIZE,
@@ -33,20 +33,21 @@ import {
   getPlayerRank,
   loadAudioSettings,
   loadBestScore,
-  loadHapticsSettings,
+  loadHapticsEnabled,
   loadLeaderboard,
+  loadPlayerAvatar,
   loadPlayerName,
   sanitizePlayerName,
   saveBestScore,
   saveHapticsEnabled,
-  saveHapticsIntensity,
   saveMusicVolume,
+  savePlayerAvatar,
   savePlayerName,
   saveSfxVolume,
   upsertPlayerScore,
 } from './platform/storage';
 import { Capacitor } from '@capacitor/core';
-import { createNativeBridge, getHapticTier } from './platform/nativeBridge';
+import { createNativeBridge } from './platform/nativeBridge';
 import { createAppUpdater } from './platform/updater';
 import { createAudioManager } from './engine/audio';
 import { createFxManager } from './engine/fx';
@@ -92,6 +93,7 @@ const settingsModal = document.getElementById('settings-modal')!;
 const closeSettingsBtn = document.getElementById('close-settings-btn')!;
 const settingsDoneBtn = document.getElementById('settings-done-btn')!;
 const settingsPlayerNameEl = document.getElementById('settings-player-name');
+const settingsPlayerAvatarEl = document.getElementById('settings-player-avatar');
 const settingsRenameBtn = document.getElementById('settings-rename-btn');
 const musicSlider = document.getElementById('music-slider') as HTMLInputElement;
 const musicPctEl = document.getElementById('music-pct');
@@ -99,8 +101,7 @@ const musicMuteBtn = document.getElementById('music-mute-btn')!;
 const sfxSlider = document.getElementById('sfx-slider') as HTMLInputElement;
 const sfxPctEl = document.getElementById('sfx-pct');
 const sfxMuteBtn = document.getElementById('sfx-mute-btn')!;
-const hapticsSlider = document.getElementById('haptics-slider') as HTMLInputElement | null;
-const hapticsPctEl = document.getElementById('haptics-pct');
+const hapticsStatusEl = document.getElementById('haptics-status');
 const hapticsToggleBtn = document.getElementById('haptics-toggle-btn');
 const restartBtn = document.getElementById('restart-btn')!;
 const dragLayerEl = document.getElementById('drag-layer')!;
@@ -120,6 +121,7 @@ const playAgainBtn = document.getElementById('play-again-btn')!;
 const gameoverLeaderboardBtn = document.getElementById('gameover-leaderboard-btn');
 const nameModal = document.getElementById('name-modal');
 const nameModalCatEl = document.getElementById('name-modal-cat');
+const avatarPickerEl = document.getElementById('avatar-picker');
 const nameModalTitleEl = document.getElementById('name-modal-title');
 const nameModalSubtitleEl = document.getElementById('name-modal-subtitle');
 const closeNameBtn = document.getElementById('close-name-btn');
@@ -132,6 +134,7 @@ const leaderboardModal = document.getElementById('leaderboard-modal');
 const closeLeaderboardBtn = document.getElementById('close-leaderboard-btn');
 const leaderboardDoneBtn = document.getElementById('leaderboard-done-btn');
 const leaderboardPlayerNameEl = document.getElementById('leaderboard-player-name');
+const leaderboardPlayerAvatarEl = document.getElementById('leaderboard-player-avatar');
 const changeNameBtn = document.getElementById('change-name-btn');
 const leaderboardListEl = document.getElementById('leaderboard-list');
 const bgmAudio = document.getElementById('bgm-audio') as HTMLAudioElement | null;
@@ -176,13 +179,10 @@ if (gameoverCatEl) gameoverCatEl.replaceChildren(createCatTileElement(4, { extra
 if (nameModalCatEl) nameModalCatEl.replaceChildren(createCatTileElement(3, { extraClass: 'modal-cat-tile' }));
 
 // Module-scoped game state (zero window globals)
-const initialHaptics = loadHapticsSettings();
-let hapticsEnabled = initialHaptics.enabled;
-let hapticsIntensity = initialHaptics.intensity;
-let lastHapticsIntensity = hapticsIntensity > 0 ? hapticsIntensity : DEFAULT_HAPTICS_INTENSITY;
+let hapticsEnabled = loadHapticsEnabled();
 
 const nativeBridge = createNativeBridge({
-  getHapticsSettings: () => ({ enabled: hapticsEnabled, intensity: hapticsIntensity }),
+  getHapticsEnabled: () => hapticsEnabled,
 });
 let updateToastDismissed = false;
 const appUpdater = createAppUpdater({
@@ -234,12 +234,21 @@ const fx = createFxManager({
 
 let leaderboard: LeaderboardEntry[] = loadLeaderboard();
 let playerName = loadPlayerName();
+let playerAvatar = loadPlayerAvatar(playerName);
+let draftAvatar = playerAvatar;
 let bestScore = (() => {
   const storedBest = loadBestScore();
   if (playerName) {
     const entry = getLeaderboardEntry(leaderboard, playerName);
-    if (entry) return entry.score;
-    const res = upsertPlayerScore(leaderboard, playerName, storedBest, 0);
+    if (entry) {
+      playerAvatar = savePlayerAvatar(loadPlayerAvatar(playerName));
+      if (entry.avatar !== playerAvatar) {
+        const res = upsertPlayerScore(leaderboard, playerName, entry.score, entry.maxCombo, playerAvatar);
+        leaderboard = res.leaderboard;
+      }
+      return entry.score;
+    }
+    const res = upsertPlayerScore(leaderboard, playerName, storedBest, 0, playerAvatar);
     leaderboard = res.leaderboard;
     return storedBest;
   }
@@ -274,10 +283,61 @@ let leaderboardReturnTo: ModalReturnTarget = null;
 let nameModalMode: NameModalMode = 'onboard';
 let nameModalReturnTo: ModalReturnTarget = null;
 
+const avatarOptionBtns: HTMLButtonElement[] = [];
+
+function setMiniAvatar(container: HTMLElement | null, avatarIdx: number): void {
+  if (!container) return;
+  const cat = CAT_PALETTES[avatarIdx] || CAT_PALETTES[4];
+  const img = document.createElement('img');
+  img.src = cat.src;
+  img.alt = '';
+  img.draggable = false;
+  container.replaceChildren(img);
+}
+
+function updateAvatarPickerSelection(avatarIdx: number): void {
+  draftAvatar = avatarIdx;
+  if (nameModalCatEl) {
+    nameModalCatEl.replaceChildren(createCatTileElement(avatarIdx, { extraClass: 'modal-cat-tile' }));
+  }
+  avatarOptionBtns.forEach((btn, idx) => {
+    const selected = idx === avatarIdx;
+    btn.classList.toggle('selected', selected);
+    btn.setAttribute('aria-checked', String(selected));
+  });
+}
+
+if (avatarPickerEl) {
+  avatarPickerEl.replaceChildren();
+  CAT_PALETTES.forEach((cat, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'avatar-option';
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-label', cat.name);
+    btn.setAttribute('aria-checked', String(idx === playerAvatar));
+    btn.title = cat.name;
+    btn.appendChild(createCatTileElement(idx, { includeShine: false }));
+    btn.addEventListener('click', () => {
+      audio.ensureAudio();
+      audio.sfx.pick();
+      nativeBridge.hapticUiTap();
+      updateAvatarPickerSelection(idx);
+    });
+    avatarOptionBtns.push(btn);
+    avatarPickerEl.appendChild(btn);
+  });
+}
+
 function syncPlayerNameLabels(): void {
   const label = playerName || 'Котик';
   if (leaderboardPlayerNameEl) leaderboardPlayerNameEl.textContent = label;
   if (settingsPlayerNameEl) settingsPlayerNameEl.textContent = label;
+  setMiniAvatar(leaderboardPlayerAvatarEl, playerAvatar);
+  setMiniAvatar(settingsPlayerAvatarEl, playerAvatar);
+  if (gameoverCatEl) {
+    gameoverCatEl.replaceChildren(createCatTileElement(playerAvatar, { extraClass: 'modal-cat-tile' }));
+  }
 }
 
 function updateMuteBtnUI(btn: HTMLElement | null, muted: boolean): void {
@@ -320,30 +380,17 @@ function applySfxVolume(vol: number, persist = true): void {
   if (persist) saveSfxVolume(sfxVolume);
 }
 
-function applyHapticsSettings(enabled: boolean, intensity: number, persist = true): void {
-  hapticsIntensity = clamp01(intensity);
-  hapticsEnabled = Boolean(enabled) && hapticsIntensity > 0;
-  if (hapticsIntensity > 0) lastHapticsIntensity = hapticsIntensity;
-  const pct = hapticsEnabled ? Math.round(hapticsIntensity * 100) : 0;
-  const tier = getHapticTier(hapticsEnabled, hapticsIntensity);
-  if (hapticsSlider) {
-    hapticsSlider.value = String(pct);
-    hapticsSlider.style.setProperty('--fill', `${pct}%`);
+function applyHapticsEnabled(enabled: boolean, persist = true): void {
+  hapticsEnabled = Boolean(enabled);
+  if (hapticsToggleBtn) {
+    hapticsToggleBtn.classList.toggle('is-on', hapticsEnabled);
+    hapticsToggleBtn.setAttribute('aria-checked', String(hapticsEnabled));
   }
-  if (hapticsPctEl) {
-    const label = tier === 'off'
-      ? 'Выкл'
-      : tier === 'light'
-        ? `Слабая · ${pct}%`
-        : tier === 'medium'
-          ? `Средняя · ${pct}%`
-          : `Сильная · ${pct}%`;
-    hapticsPctEl.textContent = label;
+  if (hapticsStatusEl) {
+    hapticsStatusEl.textContent = hapticsEnabled ? 'Включена' : 'Выключена';
   }
-  updateMuteBtnUI(hapticsToggleBtn, tier === 'off');
   if (persist) {
     saveHapticsEnabled(hapticsEnabled);
-    saveHapticsIntensity(hapticsIntensity);
   }
 }
 
@@ -586,7 +633,7 @@ function commitScoreIncrease({ suppressNewRecordBanner = false }: { suppressNewR
     beatBestThisRun = true;
     triggerElementAnim(bestPillEl, 'record-glow');
     if (playerName) {
-      const res = upsertPlayerScore(leaderboard, playerName, bestScore, maxComboThisRun);
+      const res = upsertPlayerScore(leaderboard, playerName, bestScore, maxComboThisRun, playerAvatar);
       leaderboard = res.leaderboard;
     }
     if (initialBestAtRunStart > 0 && !beatBestToastShown) {
@@ -825,7 +872,7 @@ function triggerGameOver(): void {
   clearPreview();
   const stats = runLedger.getStats();
   if (playerName) {
-    const res = upsertPlayerScore(leaderboard, playerName, Math.max(bestScore, stats.totalScore), stats.maxCombo);
+    const res = upsertPlayerScore(leaderboard, playerName, Math.max(bestScore, stats.totalScore), stats.maxCombo, playerAvatar);
     leaderboard = res.leaderboard;
   }
   audio.sfx.gameOver();
@@ -1115,14 +1162,15 @@ function openNameModal({ mode = 'onboard', returnTo = null }: { mode?: NameModal
   nameModalReturnTo = returnTo;
   const isRename = mode === 'rename';
   if (closeNameBtn) closeNameBtn.classList.toggle('hidden', !isRename);
-  if (nameModalTitleEl) nameModalTitleEl.textContent = isRename ? 'Сменить имя' : 'Добро пожаловать!';
+  if (nameModalTitleEl) nameModalTitleEl.textContent = isRename ? 'Профиль игрока' : 'Добро пожаловать!';
   if (nameModalSubtitleEl) {
     nameModalSubtitleEl.textContent = isRename
-      ? 'Новый ник сохранится в браузере и таблице лидеров'
-      : 'Напиши своё имя, чтобы сохранять рекорды в таблице лидеров';
+      ? 'Выбери котика и имя для таблицы лидеров'
+      : 'Выбери своего котика и напиши имя';
   }
   if (nameSubmitBtn) nameSubmitBtn.textContent = isRename ? 'Сохранить' : 'Начать игру';
   if (nameErrorEl) nameErrorEl.classList.add('hidden');
+  updateAvatarPickerSelection(playerAvatar);
   if (playerNameInput) {
     playerNameInput.classList.remove('shake');
     playerNameInput.value = isRename ? playerName : '';
@@ -1162,6 +1210,7 @@ function submitPlayerName(): void {
 
   const wasOnboard = nameModalMode === 'onboard';
   playerName = savePlayerName(clean);
+  playerAvatar = savePlayerAvatar(draftAvatar);
   const existing = getLeaderboardEntry(leaderboard, playerName);
   const storedBest = loadBestScore();
 
@@ -1173,7 +1222,7 @@ function submitPlayerName(): void {
     bestScore = score;
   }
 
-  const res = upsertPlayerScore(leaderboard, playerName, bestScore, maxComboThisRun);
+  const res = upsertPlayerScore(leaderboard, playerName, bestScore, maxComboThisRun, playerAvatar);
   leaderboard = res.leaderboard;
   saveBestScore(bestScore);
   initialBestAtRunStart = bestScore;
@@ -1218,7 +1267,7 @@ function openLeaderboard(returnTo: ModalReturnTarget = null): void {
     gameoverModal.classList.add('hidden');
   }
   if (playerName) {
-    const res = upsertPlayerScore(leaderboard, playerName, Math.max(bestScore, score), maxComboThisRun);
+    const res = upsertPlayerScore(leaderboard, playerName, Math.max(bestScore, score), maxComboThisRun, playerAvatar);
     leaderboard = res.leaderboard;
   }
   syncPlayerNameLabels();
@@ -1413,30 +1462,13 @@ sfxMuteBtn.addEventListener('click', () => {
   }
 });
 
-if (hapticsSlider) {
-  hapticsSlider.addEventListener('input', () => {
-    const val = Number(hapticsSlider.value) / 100;
-    applyHapticsSettings(val > 0, val, true);
-  });
-  hapticsSlider.addEventListener('change', () => {
-    if (hapticsEnabled && hapticsIntensity > 0) {
-      nativeBridge.hapticPreview();
-    }
-  });
-}
-
 if (hapticsToggleBtn) {
   hapticsToggleBtn.addEventListener('click', () => {
     audio.ensureAudio();
     audio.sfx.uiClick();
-    if (hapticsEnabled) {
-      lastHapticsIntensity = hapticsIntensity > 0 ? hapticsIntensity : DEFAULT_HAPTICS_INTENSITY;
-      applyHapticsSettings(false, lastHapticsIntensity, true);
-    } else {
-      const next = lastHapticsIntensity > 0 ? lastHapticsIntensity : DEFAULT_HAPTICS_INTENSITY;
-      applyHapticsSettings(true, next, true);
-      nativeBridge.hapticPreview();
-    }
+    const next = !hapticsEnabled;
+    applyHapticsEnabled(next, true);
+    if (next) nativeBridge.hapticPreview();
   });
 }
 
@@ -1494,7 +1526,7 @@ void nativeBridge.initNativeChrome();
 syncPlayerNameLabels();
 applyMusicVolume(musicVolume, false);
 applySfxVolume(sfxVolume, false);
-applyHapticsSettings(hapticsEnabled, hapticsIntensity, false);
+applyHapticsEnabled(hapticsEnabled, false);
 fx.resize();
 resetGame();
 

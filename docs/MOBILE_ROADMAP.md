@@ -2,9 +2,9 @@
 
 Проект `kotikoty` построен на `TypeScript 7 + Vite 8 (base: './') + Capacitor 9`, поэтому вся сборка `dist/` напрямую переиспользуется в нативных контейнерах **iOS (WKWebView)** и **Android (WebView)** без переписывания кода игры.
 
-## Что уже подготовлено в v1.2.0
+## Что уже подготовлено в v1.3.0
 - `capacitor.config.ts` (`appId: app.kotikoty.game`, `webDir: dist`, `contentInset: 'never'`, `overlaysWebView: true`, `backgroundColor: '#f2ebff'`).
-- `src/platform/nativeBridge.ts` — единый фасад для `@capacitor/haptics` (переключатель + регулятор силы `Слабая`/`Средняя`/`Сильная` + анти-усталостный троттлинг), `@capacitor/status-bar`, `@capacitor/splash-screen` с безопасным fallback для браузера.
+- `src/platform/nativeBridge.ts` — единый фасад для `@capacitor/haptics` (тумблер Вкл/Выкл + анти-усталостный троттлинг), `@capacitor/status-bar`, `@capacitor/splash-screen` с безопасным fallback для браузера.
 - `src/platform/updater.ts` — готовый интерфейс `OtaAdapter` (`notifyAppReady`, `checkForUpdate`, `applyPendingUpdate`) и проверка совместимости `minNativeVersion` (браузерный SW автоматически отключается внутри Capacitor).
 - `public/icons/` (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) и `public/manifest.webmanifest`.
 - `safe-area-inset-*`, блокировка rubber-band скролла/выделения/touch-callout, адаптация под iPhone SE, iPhone 15/16, iPhone Pro Max, iPad и landscape.

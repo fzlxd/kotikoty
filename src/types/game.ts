@@ -92,13 +92,6 @@ export interface AudioSettings {
   sfxVol: number;
 }
 
-export type HapticStrengthTier = 'off' | 'light' | 'medium' | 'strong';
-
-export interface HapticsSettings {
-  enabled: boolean;
-  intensity: number;
-}
-
 export interface BoardMetrics {
   originX: number;
   originY: number;

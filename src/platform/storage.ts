@@ -1,8 +1,7 @@
-import type { AudioSettings, HapticsSettings, LeaderboardEntry } from '../types/game';
+import type { AudioSettings, LeaderboardEntry } from '../types/game';
 import {
   CAT_PALETTES,
   DEFAULT_HAPTICS_ENABLED,
-  DEFAULT_HAPTICS_INTENSITY,
   DEFAULT_MUSIC_VOL,
   DEFAULT_SFX_VOL,
   MAX_PLAUSIBLE_COMBO,
@@ -77,6 +76,10 @@ export function sanitizePlayerName(raw: unknown): string {
     .replace(/\s+/g, ' ')
     .trim();
   return splitGraphemes(cleaned).slice(0, MAX_PLAYER_NAME_LENGTH).join('').trim();
+}
+
+export function isValidAvatarIndex(val: unknown): val is number {
+  return typeof val === 'number' && Number.isInteger(val) && val >= 0 && val < CAT_PALETTES.length;
 }
 
 function avatarForName(name: string): number {
@@ -206,6 +209,21 @@ export function savePlayerName(name: string): string {
   return clean;
 }
 
+export function loadPlayerAvatar(fallbackName = ''): number {
+  const raw = readStorageString(STORAGE_KEYS.PLAYER_AVATAR, '');
+  if (raw !== '') {
+    const parsed = Number(raw);
+    if (isValidAvatarIndex(parsed)) return parsed;
+  }
+  return fallbackName ? avatarForName(fallbackName) : 4;
+}
+
+export function savePlayerAvatar(avatarIndex: number): number {
+  const safe = isValidAvatarIndex(avatarIndex) ? avatarIndex : 4;
+  writeStorageString(STORAGE_KEYS.PLAYER_AVATAR, safe);
+  return safe;
+}
+
 export function getLeaderboardEntry(leaderboard: readonly LeaderboardEntry[], name: string): LeaderboardEntry | null {
   const key = sanitizePlayerName(name).toLowerCase();
   if (!key) return null;
@@ -225,6 +243,7 @@ export function upsertPlayerScore(
   name: string,
   scoreVal: number,
   comboVal = 0,
+  avatarIndex?: number,
 ): { leaderboard: LeaderboardEntry[]; entry: LeaderboardEntry | null } {
   const clean = sanitizePlayerName(name);
   if (!clean) return { leaderboard: leaderboard.slice(), entry: null };
@@ -237,12 +256,13 @@ export function upsertPlayerScore(
     entry.name = clean;
     if (safeScore > entry.score) entry.score = safeScore;
     if (safeCombo > entry.maxCombo) entry.maxCombo = safeCombo;
+    if (isValidAvatarIndex(avatarIndex)) entry.avatar = avatarIndex;
   } else {
     entry = {
       name: clean,
       score: safeScore,
       maxCombo: safeCombo,
-      avatar: avatarForName(clean),
+      avatar: isValidAvatarIndex(avatarIndex) ? avatarIndex : avatarForName(clean),
     };
     next.push(entry);
   }
@@ -265,16 +285,10 @@ export function saveSfxVolume(vol: number): void {
   writeStorageString(STORAGE_KEYS.SFX_VOL, clamp01(vol).toFixed(2));
 }
 
-export function loadHapticsSettings(): HapticsSettings {
-  const enabled = readStorageBool(STORAGE_KEYS.HAPTICS_ENABLED, DEFAULT_HAPTICS_ENABLED);
-  const intensity = clamp01(readStorageNumber(STORAGE_KEYS.HAPTICS_INTENSITY, DEFAULT_HAPTICS_INTENSITY));
-  return { enabled, intensity };
+export function loadHapticsEnabled(): boolean {
+  return readStorageBool(STORAGE_KEYS.HAPTICS_ENABLED, DEFAULT_HAPTICS_ENABLED);
 }
 
 export function saveHapticsEnabled(enabled: boolean): void {
   writeStorageString(STORAGE_KEYS.HAPTICS_ENABLED, String(Boolean(enabled)));
-}
-
-export function saveHapticsIntensity(intensity: number): void {
-  writeStorageString(STORAGE_KEYS.HAPTICS_INTENSITY, clamp01(intensity).toFixed(2));
 }

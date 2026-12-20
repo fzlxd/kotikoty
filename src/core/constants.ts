@@ -11,18 +11,17 @@ export const MAX_PLAUSIBLE_COMBO = 200;
 export const DEFAULT_MUSIC_VOL = 0.55;
 export const DEFAULT_SFX_VOL = 0.55;
 export const DEFAULT_HAPTICS_ENABLED = true;
-export const DEFAULT_HAPTICS_INTENSITY = 0.7;
 
 export const STORAGE_KEYS = Object.freeze({
   BEST: 'kotikoty_best_v2',
   LEGACY_BEST: 'kotikoty_block_blast_best_v1',
   PLAYER_NAME: 'kotikoty_player_name_v1',
+  PLAYER_AVATAR: 'kotikoty_player_avatar_v1',
   LEADERBOARD: 'kotikoty_leaderboard_v2',
   LEGACY_LEADERBOARD: 'kotikoty_leaderboard_v1',
   MUSIC_VOL: 'kotikoty_music_vol_v1',
   SFX_VOL: 'kotikoty_sfx_vol_v1',
   HAPTICS_ENABLED: 'kotikoty_haptics_enabled_v1',
-  HAPTICS_INTENSITY: 'kotikoty_haptics_intensity_v1',
   LEGACY_SOUND: 'kotikoty_block_blast_sound_v1',
 });
 

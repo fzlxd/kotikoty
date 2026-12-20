@@ -1,24 +1,25 @@
-/* Piece Tray */
+/* Piece Tray (3D puffy clay dock — zero backdrop-filter) */
 .tray {
   width: 100%;
   max-width: calc(var(--board-size) + var(--board-pad) * 2);
-  height: clamp(106px, 16dvh, 134px);
+  height: clamp(108px, 16.5dvh, 136px);
   padding: 10px;
-  border-radius: 22px;
-  background: var(--surface);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--surface-border);
-  box-shadow: var(--shadow-soft);
+  border-radius: 24px;
+  background: linear-gradient(180deg, #ffffff 0%, #f1ecff 100%);
+  border: 2px solid #ffffff;
+  border-bottom: 5px solid var(--clay-lip);
+  box-shadow: var(--shadow-soft), inset 0 2px 0 rgba(255, 255, 255, 0.96);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+  contain: layout style;
 }
 
 .tray-slot {
-  border-radius: 15px;
-  background: rgba(255, 255, 255, 0.38);
-  border: 1px solid rgba(255, 255, 255, 0.65);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #f3efff 0%, #e7f0ff 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 2px 5px rgba(102, 86, 176, 0.11);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -91,15 +92,6 @@
   pointer-events: none;
 }
 
-.tray-hint {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ink-muted);
-  text-align: center;
-  opacity: 0.85;
-}
-
 /* Floating Drag & Global Soap Bubble Layers */
 #drag-layer {
   position: fixed;
@@ -125,11 +117,14 @@
   pointer-events: none;
   overflow: visible;
   transform-origin: center center;
-  filter: drop-shadow(0 14px 20px rgba(74, 58, 148, 0.34));
   will-change: transform;
 }
 
 .drag-piece .cat-tile {
+  box-shadow:
+    inset 0 3px 5px rgba(255, 255, 255, 0.85),
+    inset 0 -4px 7px var(--cat-shadow),
+    0 12px 22px rgba(74, 58, 148, 0.34);
   animation: dragPickIn 120ms cubic-bezier(0.22, 1.36, 0.45, 1) both;
 }
 

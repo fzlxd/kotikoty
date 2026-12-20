@@ -107,6 +107,65 @@ export function createFxManager({
   let bubbleW = 1;
   let bubbleH = 1;
 
+  // Pre-baked 96x96 iridescent hollow soap bubble sprite eliminates per-bubble gradient allocations per frame
+  function createBubbleSprite(): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    const size = 96;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const g = c.getContext('2d');
+    if (!g) return null;
+
+    const half = size / 2;
+    const rad = half - 5;
+
+    g.save();
+    g.translate(half, half);
+
+    g.beginPath();
+    g.arc(0, 0, rad, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(210, 236, 255, 0.1)';
+    g.fill();
+
+    const rimGrad = g.createLinearGradient(-rad, -rad, rad, rad);
+    rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+    rimGrad.addColorStop(0.28, 'rgba(128, 212, 255, 0.68)');
+    rimGrad.addColorStop(0.54, 'rgba(196, 158, 255, 0.64)');
+    rimGrad.addColorStop(0.78, 'rgba(255, 178, 226, 0.58)');
+    rimGrad.addColorStop(1, 'rgba(255, 255, 255, 0.86)');
+
+    g.lineWidth = Math.max(2.6, rad * 0.095);
+    g.strokeStyle = rimGrad;
+    g.stroke();
+
+    g.beginPath();
+    g.arc(0, 0, rad * 0.78, Math.PI * 0.12, Math.PI * 0.48);
+    g.strokeStyle = 'rgba(148, 216, 255, 0.38)';
+    g.lineWidth = Math.max(2.4, rad * 0.105);
+    g.lineCap = 'round';
+    g.stroke();
+
+    g.save();
+    g.translate(-rad * 0.36, -rad * 0.36);
+    g.rotate(-0.68);
+    g.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    g.beginPath();
+    g.ellipse(0, 0, rad * 0.24, rad * 0.12, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+
+    g.fillStyle = 'rgba(255, 255, 255, 0.76)';
+    g.beginPath();
+    g.arc(-rad * 0.16, -rad * 0.56, Math.max(1.8, rad * 0.075), 0, Math.PI * 2);
+    g.fill();
+
+    g.restore();
+    return c;
+  }
+
+  const bubbleSprite = createBubbleSprite();
+
   function resize(): void {
     const bRect = boardEl.getBoundingClientRect();
     const rawDpr = window.devicePixelRatio || 1;
@@ -248,47 +307,21 @@ export function createFxManager({
     ctx.scale(1 + wob, 1 - wob);
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
 
+    if (bubbleSprite) {
+      ctx.rotate(b.hueAngle * 0.35);
+      const drawR = rad * 1.12;
+      ctx.drawImage(bubbleSprite, -drawR, -drawR, drawR * 2, drawR * 2);
+      ctx.restore();
+      return;
+    }
+
     ctx.beginPath();
     ctx.arc(0, 0, rad, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(210, 236, 255, 0.09)';
     ctx.fill();
-
-    const cx = Math.cos(b.hueAngle) * rad;
-    const sy = Math.sin(b.hueAngle) * rad;
-    const rimGrad = ctx.createLinearGradient(-cx, -sy, cx, sy);
-    rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.86)');
-    rimGrad.addColorStop(0.28, 'rgba(128, 212, 255, 0.62)');
-    rimGrad.addColorStop(0.54, 'rgba(196, 158, 255, 0.58)');
-    rimGrad.addColorStop(0.78, 'rgba(255, 178, 226, 0.54)');
-    rimGrad.addColorStop(1, 'rgba(255, 255, 255, 0.82)');
-
     ctx.lineWidth = Math.max(0.85, Math.min(1.6, rad * 0.1));
-    ctx.strokeStyle = rimGrad;
+    ctx.strokeStyle = 'rgba(196, 178, 255, 0.75)';
     ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(0, 0, rad * 0.78, Math.PI * 0.12, Math.PI * 0.48);
-    ctx.strokeStyle = 'rgba(148, 216, 255, 0.34)';
-    ctx.lineWidth = Math.max(0.8, rad * 0.11);
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    ctx.save();
-    ctx.translate(-rad * 0.36, -rad * 0.36);
-    ctx.rotate(-0.68);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, rad * 0.24, rad * 0.12, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    if (rad >= 6) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.beginPath();
-      ctx.arc(-rad * 0.16, -rad * 0.56, Math.max(0.8, rad * 0.07), 0, Math.PI * 2);
-      ctx.fill();
-    }
-
     ctx.restore();
   }
 
@@ -310,15 +343,16 @@ export function createFxManager({
       const eased = 1 - Math.pow(1 - t, 3);
       const r = 10 + ring.maxR * eased;
       bubbleCtx.save();
-      bubbleCtx.globalAlpha = Math.max(0, (1 - t) * 0.55);
-      bubbleCtx.lineWidth = Math.max(1, 3.2 * (1 - t));
-      const grad = bubbleCtx.createLinearGradient(ring.x - r, ring.y - r, ring.x + r, ring.y + r);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-      grad.addColorStop(0.5, 'rgba(130, 206, 255, 0.85)');
-      grad.addColorStop(1, 'rgba(196, 152, 255, 0.85)');
-      bubbleCtx.strokeStyle = grad;
+      bubbleCtx.globalAlpha = Math.max(0, (1 - t) * 0.62);
+      bubbleCtx.lineWidth = Math.max(1.2, 3.6 * (1 - t));
+      bubbleCtx.strokeStyle = 'rgba(164, 212, 255, 0.9)';
       bubbleCtx.beginPath();
       bubbleCtx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
+      bubbleCtx.stroke();
+      bubbleCtx.lineWidth = Math.max(0.8, 1.5 * (1 - t));
+      bubbleCtx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+      bubbleCtx.beginPath();
+      bubbleCtx.arc(ring.x, ring.y, Math.max(1, r - 2), 0, Math.PI * 2);
       bubbleCtx.stroke();
       bubbleCtx.restore();
       aliveRings.push(ring);

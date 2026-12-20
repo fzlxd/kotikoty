@@ -1,67 +1,69 @@
-import { describe, expect, it, vi, afterEach } from 'vitest';
-import { ImpactStyle } from '@capacitor/haptics';
-import {
-  createNativeBridge,
-  getHapticTier,
-  resolveImpactStyle,
-  scaleHapticPattern,
-} from '../src/platform/nativeBridge';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createNativeBridge } from '../src/platform/nativeBridge';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
-describe('haptics & nativeBridge', () => {
-  it('classifies strength tiers accurately', () => {
-    expect(getHapticTier(false, 0.8)).toBe('off');
-    expect(getHapticTier(true, 0)).toBe('off');
-    expect(getHapticTier(true, 0.25)).toBe('light');
-    expect(getHapticTier(true, 0.7)).toBe('medium');
-    expect(getHapticTier(true, 1)).toBe('strong');
-  });
-
-  it('scales vibration durations while keeping pause gaps intact', () => {
-    expect(scaleHapticPattern([20, 40, 20], 0)).toEqual([]);
-    const low = scaleHapticPattern([20, 40, 20], 0.25);
-    const mid = scaleHapticPattern([20, 40, 20], 0.7);
-    const high = scaleHapticPattern([20, 40, 20], 1);
-
-    expect(low[1]).toBe(40);
-    expect(mid[1]).toBe(40);
-    expect(high[1]).toBe(40);
-    expect(low[0]).toBeLessThan(mid[0]);
-    expect(mid[0]).toBeLessThan(high[0]);
-    expect(low[0]).toBeGreaterThanOrEqual(4);
-  });
-
-  it('maps intensity onto Capacitor ImpactStyle levels', () => {
-    expect(resolveImpactStyle('medium', 0.2)).toBe(ImpactStyle.Light);
-    expect(resolveImpactStyle('heavy', 0.2)).toBe(ImpactStyle.Medium);
-    expect(resolveImpactStyle('medium', 0.7)).toBe(ImpactStyle.Medium);
-    expect(resolveImpactStyle('light', 0.9)).toBe(ImpactStyle.Medium);
-    expect(resolveImpactStyle('medium', 0.9)).toBe(ImpactStyle.Heavy);
-  });
-
-  it('suppresses navigator.vibrate completely when disabled or intensity is 0', () => {
+describe('haptics & nativeBridge (ON/OFF switch)', () => {
+  it('suppresses navigator.vibrate completely when disabled', () => {
     const vibrateMock = vi.fn();
     vi.stubGlobal('navigator', { vibrate: vibrateMock });
 
-    const offBridge = createNativeBridge({ getHapticsSettings: () => ({ enabled: false, intensity: 0.9 }) });
+    const offBridge = createNativeBridge({ getHapticsEnabled: () => false });
+    offBridge.hapticUiTap();
+    offBridge.hapticPick();
+    offBridge.hapticSnapPreview();
     offBridge.hapticPlace();
-    offBridge.hapticClear(2, 2);
+    offBridge.hapticClear(3, 4);
     offBridge.hapticAllClear();
     offBridge.hapticInvalid();
+    offBridge.hapticGameOver();
     expect(vibrateMock).not.toHaveBeenCalled();
+  });
 
-    const zeroBridge = createNativeBridge({ getHapticsSettings: () => ({ enabled: true, intensity: 0 }) });
-    zeroBridge.hapticPlace();
-    expect(vibrateMock).not.toHaveBeenCalled();
+  it('fires crisp Android/web vibration patterns when enabled', () => {
+    const vibrateMock = vi.fn();
+    vi.stubGlobal('navigator', { vibrate: vibrateMock });
 
-    const onBridge = createNativeBridge({ getHapticsSettings: () => ({ enabled: true, intensity: 1 }) });
+    const onBridge = createNativeBridge({ getHapticsEnabled: () => true });
     onBridge.hapticPlace();
+    onBridge.hapticClear(2, 2);
     onBridge.hapticInvalid();
-    expect(vibrateMock).toHaveBeenCalledTimes(2);
+    onBridge.hapticGameOver();
+
+    expect(vibrateMock).toHaveBeenCalledTimes(4);
     expect(vibrateMock.mock.calls[0][0]).toBe(18);
-    expect(Array.isArray(vibrateMock.mock.calls[1][0])).toBe(true);
+    expect(vibrateMock.mock.calls[1][0]).toEqual([20, 50, 24]);
+    expect(vibrateMock.mock.calls[2][0]).toEqual([22, 35, 22]);
+    expect(vibrateMock.mock.calls[3][0]).toEqual([32, 65, 48]);
+  });
+
+  it('throttles rapid non-critical ticks to prevent vibrator fatigue', () => {
+    vi.useFakeTimers();
+    const vibrateMock = vi.fn();
+    vi.stubGlobal('navigator', { vibrate: vibrateMock });
+
+    const bridge = createNativeBridge({ getHapticsEnabled: () => true });
+    bridge.hapticUiTap();
+    vi.advanceTimersByTime(10);
+    bridge.hapticUiTap();
+    expect(vibrateMock).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(30);
+    bridge.hapticUiTap();
+    expect(vibrateMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('safely no-ops when navigator.vibrate is unavailable (e.g., iOS Safari)', () => {
+    vi.stubGlobal('navigator', {});
+    const bridge = createNativeBridge({ getHapticsEnabled: () => true });
+    expect(() => {
+      bridge.hapticUiTap();
+      bridge.hapticPlace();
+      bridge.hapticClear(2, 2);
+      bridge.hapticGameOver();
+    }).not.toThrow();
   });
 });

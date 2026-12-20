@@ -33,6 +33,7 @@ npm run cap:sync     # build + npx cap sync (after cap add ios/android)
 - **Never leave stray/garbage files** (`.DS_Store`, unused exports, dead CSS, raw unoptimized audio/images, temp scripts) in the repo or commit `dist/`, `node_modules/`, `.vercel/`, or `.env*`.
 - **Never violate CSP or security invariants:** `vercel.json` enforces `script-src 'self'; worker-src 'self'; style-src 'self'; upgrade-insecure-requests`. No inline `<script>`, inline `style="..."`, `innerHTML`, `eval`, or `window.*` globals.
 - **Never call `navigator.vibrate` or `@capacitor/haptics` outside `src/platform/nativeBridge.ts`**, and never register browser Service Workers inside native Capacitor (`isNative === true`).
+- **Never re-introduce heavy `backdrop-filter: blur(...)` or per-tile `filter: drop-shadow(...)`** on hot game surfaces/sprites — use pre-baked sprites and 3D clay CSS borders/shadows for smooth mobile GPU performance.
 
 ### ASK FIRST
 - Changing `localStorage` key schemas in a backwards-incompatible way (always write non-destructive migrations first).

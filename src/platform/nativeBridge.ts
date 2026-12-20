@@ -2,12 +2,10 @@ import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import type { HapticsSettings, HapticStrengthTier } from '../types/game';
-import { DEFAULT_HAPTICS_ENABLED, DEFAULT_HAPTICS_INTENSITY } from '../core/constants';
-import { clamp01 } from './storage';
+import { DEFAULT_HAPTICS_ENABLED } from '../core/constants';
 
 export interface NativeBridgeOptions {
-  getHapticsSettings?: () => HapticsSettings;
+  getHapticsEnabled?: () => boolean;
 }
 
 export interface NativeBridge {
@@ -27,59 +25,24 @@ export interface NativeBridge {
   hapticPreview(): void;
 }
 
-export function getHapticTier(enabled: boolean, intensity: number): HapticStrengthTier {
-  const clamped = clamp01(intensity);
-  if (!enabled || clamped <= 0) return 'off';
-  if (clamped <= 0.35) return 'light';
-  if (clamped <= 0.7) return 'medium';
-  return 'strong';
-}
-
-// Scales vibrate pulse durations (even indices) while keeping pause gaps (odd indices) intact
-export function scaleHapticPattern(pattern: readonly number[], intensity: number): number[] {
-  const clamped = clamp01(intensity);
-  if (clamped <= 0) return [];
-  const factor = 0.45 + 0.85 * clamped;
-  return pattern.map((ms, idx) => (idx % 2 === 0 ? Math.max(4, Math.round(ms * factor)) : Math.max(0, Math.round(ms))));
-}
-
-export function resolveImpactStyle(base: 'light' | 'medium' | 'heavy', intensity: number): ImpactStyle {
-  const clamped = clamp01(intensity);
-  if (clamped <= 0.35) {
-    if (base === 'heavy') return ImpactStyle.Medium;
-    return ImpactStyle.Light;
-  }
-  if (clamped > 0.7) {
-    if (base === 'light') return ImpactStyle.Medium;
-    return ImpactStyle.Heavy;
-  }
-  if (base === 'heavy') return ImpactStyle.Heavy;
-  if (base === 'medium') return ImpactStyle.Medium;
-  return ImpactStyle.Light;
-}
-
-function webVibrate(pattern: number[]): void {
-  if (pattern.length === 0) return;
+function webVibrate(pattern: number | number[]): void {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(pattern.length === 1 ? pattern[0] : pattern);
+      navigator.vibrate(pattern);
     }
   } catch {
-    // Ignore blocked or unsupported vibration API
+    // Ignore blocked or unsupported vibration API (e.g., iOS Safari / desktop)
   }
 }
 
 export function createNativeBridge(options: NativeBridgeOptions = {}): NativeBridge {
   const isNative = Capacitor.isNativePlatform();
-  const getSettings = options.getHapticsSettings
-    ?? (() => ({ enabled: DEFAULT_HAPTICS_ENABLED, intensity: DEFAULT_HAPTICS_INTENSITY }));
+  const getEnabled = options.getHapticsEnabled ?? (() => DEFAULT_HAPTICS_ENABLED);
 
-  let lastMinorTickAt = 0;
+  let lastMinorTickAt = -Infinity;
 
-  function activeIntensity(): number {
-    const s = getSettings();
-    const clamped = clamp01(s.intensity);
-    return s.enabled && clamped > 0 ? clamped : 0;
+  function isEnabled(): boolean {
+    return Boolean(getEnabled());
   }
 
   function allowMinorTick(): boolean {
@@ -89,39 +52,32 @@ export function createNativeBridge(options: NativeBridgeOptions = {}): NativeBri
     return true;
   }
 
-  function fireImpact(base: 'light' | 'medium' | 'heavy', webPattern: readonly number[], critical = true): void {
-    const intensity = activeIntensity();
-    if (intensity <= 0) return;
+  function fireImpact(style: ImpactStyle, webPattern: number | number[], critical = true): void {
+    if (!isEnabled()) return;
     if (!critical && !allowMinorTick()) return;
     if (isNative) {
-      void Haptics.impact({ style: resolveImpactStyle(base, intensity) }).catch(() => {});
+      void Haptics.impact({ style }).catch(() => {});
     } else {
-      webVibrate(scaleHapticPattern(webPattern, intensity));
+      webVibrate(webPattern);
     }
   }
 
-  function fireSelection(webPattern: readonly number[], critical = false): void {
-    const intensity = activeIntensity();
-    if (intensity <= 0) return;
+  function fireSelection(webPattern: number, critical = false): void {
+    if (!isEnabled()) return;
     if (!critical && !allowMinorTick()) return;
     if (isNative) {
-      if (intensity > 0.7) {
-        void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
-      } else {
-        void Haptics.selectionChanged().catch(() => {});
-      }
+      void Haptics.selectionChanged().catch(() => {});
     } else {
-      webVibrate(scaleHapticPattern(webPattern, intensity));
+      webVibrate(webPattern);
     }
   }
 
-  function fireNotification(type: NotificationType, webPattern: readonly number[]): void {
-    const intensity = activeIntensity();
-    if (intensity <= 0) return;
+  function fireNotification(type: NotificationType, webPattern: number | number[]): void {
+    if (!isEnabled()) return;
     if (isNative) {
       void Haptics.notification({ type }).catch(() => {});
     } else {
-      webVibrate(scaleHapticPattern(webPattern, intensity));
+      webVibrate(webPattern);
     }
   }
 
@@ -145,68 +101,66 @@ export function createNativeBridge(options: NativeBridgeOptions = {}): NativeBri
       }
     },
     hapticUiTap(): void {
-      fireSelection([6], false);
+      fireSelection(10, false);
     },
     hapticPick(): void {
-      fireImpact('light', [8], false);
+      fireImpact(ImpactStyle.Light, 12, false);
     },
     hapticSnapPreview(): void {
-      fireSelection([5], false);
+      fireSelection(8, false);
     },
     hapticPlace(): void {
-      fireImpact('medium', [14], true);
+      fireImpact(ImpactStyle.Medium, 18, true);
     },
     hapticClear(lines: number, combo: number): void {
-      const intensity = activeIntensity();
-      if (intensity <= 0) return;
+      if (!isEnabled()) return;
       if (lines >= 3 || combo >= 4) {
         if (isNative) {
-          void Haptics.impact({ style: resolveImpactStyle('heavy', intensity) }).catch(() => {});
-          window.setTimeout(() => fireImpact('medium', [18], true), 70);
-          window.setTimeout(() => fireNotification(NotificationType.Success, [32]), 205);
+          void Haptics.impact({ style: ImpactStyle.Heavy }).catch(() => {});
+          window.setTimeout(() => fireImpact(ImpactStyle.Medium, 20, true), 70);
+          window.setTimeout(() => fireNotification(NotificationType.Success, 34), 205);
         } else {
-          webVibrate(scaleHapticPattern([24, 45, 18, 50, 32], intensity));
+          webVibrate([26, 42, 20, 48, 34]);
         }
       } else if (lines >= 2 || combo >= 2) {
         if (isNative) {
-          void Haptics.impact({ style: resolveImpactStyle('medium', intensity) }).catch(() => {});
-          window.setTimeout(() => fireNotification(NotificationType.Success, [22]), 205);
+          void Haptics.impact({ style: ImpactStyle.Medium }).catch(() => {});
+          window.setTimeout(() => fireNotification(NotificationType.Success, 24), 205);
         } else {
-          webVibrate(scaleHapticPattern([18, 55, 22], intensity));
+          webVibrate([20, 50, 24]);
         }
       } else {
         if (isNative) {
-          void Haptics.impact({ style: resolveImpactStyle('medium', intensity) }).catch(() => {});
-          window.setTimeout(() => fireImpact('light', [10], true), 205);
+          void Haptics.impact({ style: ImpactStyle.Medium }).catch(() => {});
+          window.setTimeout(() => fireImpact(ImpactStyle.Light, 12, true), 205);
         } else {
-          webVibrate(scaleHapticPattern([14, 185, 10], intensity));
+          webVibrate([16, 180, 12]);
         }
       }
     },
     hapticAllClear(): void {
-      const intensity = activeIntensity();
-      if (intensity <= 0) return;
+      if (!isEnabled()) return;
       if (isNative) {
-        void Haptics.impact({ style: resolveImpactStyle('heavy', intensity) }).catch(() => {});
-        window.setTimeout(() => fireNotification(NotificationType.Success, [38]), 120);
+        void Haptics.impact({ style: ImpactStyle.Heavy }).catch(() => {});
+        window.setTimeout(() => fireNotification(NotificationType.Success, 40), 120);
       } else {
-        webVibrate(scaleHapticPattern([25, 40, 20, 40, 38], intensity));
+        webVibrate([28, 40, 22, 40, 40]);
       }
     },
     hapticNewRecord(): void {
-      fireNotification(NotificationType.Success, [16, 45, 26]);
+      fireNotification(NotificationType.Success, [18, 42, 28]);
     },
     hapticTrayRefill(): void {
-      fireImpact('light', [6, 45, 6, 45, 8], true);
+      fireImpact(ImpactStyle.Light, [10, 42, 10, 42, 12], true);
     },
     hapticInvalid(): void {
-      fireNotification(NotificationType.Warning, [20, 35, 20]);
+      fireNotification(NotificationType.Warning, [22, 35, 22]);
     },
     hapticGameOver(): void {
-      fireNotification(NotificationType.Error, [30, 70, 45]);
+      fireNotification(NotificationType.Error, [32, 65, 48]);
     },
     hapticPreview(): void {
-      fireImpact('medium', [14], true);
+      fireImpact(ImpactStyle.Medium, 18, true);
     },
   };
 }

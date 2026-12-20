@@ -6,6 +6,8 @@ import {
   getLeaderboardEntry,
   getPlayerRank,
   loadLeaderboard,
+  loadPlayerAvatar,
+  savePlayerAvatar,
   upsertPlayerScore,
 } from '../src/platform/storage';
 
@@ -114,5 +116,19 @@ describe('real-only leaderboard storage & legacy migration', () => {
     expect(getPlayerRank(list, 'Мурзик')).toBe(1);
     expect(getPlayerRank(list, 'Алиса')).toBe(2);
     expect(getLeaderboardEntry(list, 'алиса')?.score).toBe(300);
+  });
+
+  it('persists chosen cat avatar and updates existing leaderboard entry avatar', () => {
+    expect(savePlayerAvatar(1)).toBe(1);
+    expect(loadPlayerAvatar('Тамерлан')).toBe(1);
+    expect(savePlayerAvatar(99)).toBe(4);
+    expect(loadPlayerAvatar('Тамерлан')).toBe(4);
+
+    let list = loadLeaderboard();
+    list = upsertPlayerScore(list, 'Тамерлан', 300, 2, 1).leaderboard;
+    expect(getLeaderboardEntry(list, 'Тамерлан')?.avatar).toBe(1);
+
+    list = upsertPlayerScore(list, 'Тамерлан', 300, 2, 3).leaderboard;
+    expect(getLeaderboardEntry(list, 'Тамерлан')?.avatar).toBe(3);
   });
 });

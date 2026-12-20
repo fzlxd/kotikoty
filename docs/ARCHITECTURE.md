@@ -1,4 +1,4 @@
-# Архитектура (`v1.2.0`)
+# Архитектура (`v1.3.0`)
 
 ## Слои модулей (TypeScript 7 + Vite 8)
 
@@ -64,11 +64,12 @@ index.html
 - Drag-and-drop (мышь + тач с подъёмом `-76px`) и click-to-place.
 - `pointercancel` всегда отменяет перетаскивание без постановки фигуры.
 - Защита от мультитача (`if (dragState) return`).
-- Нативная тактильная отдача через `src/platform/nativeBridge.ts` с переключателем вкл/выкл, регулятором силы (`0–100%`: `Выкл` / `Слабая` / `Средняя` / `Сильная`), анти-усталостным троттлингом `>= 28ms` и адаптивным маппингом:
+- Нативная тактильная отдача через `src/platform/nativeBridge.ts` с простым переключателем **Вкл / Выкл** (`.toy-switch`, `kotikoty_haptics_enabled_v1`), анти-усталостным троттлингом `>= 28ms` и чёткими паттернами:
   - iOS / Android (Capacitor 9): `@capacitor/haptics` (`selectionChanged`, `ImpactStyle.Light/Medium/Heavy`, `NotificationType.Success/Warning/Error`);
-  - Android Web / PWA: масштабированные длительности `navigator.vibrate` (`factor = 0.45 + 0.85 * intensity`, паузы сохраняются);
-  - iOS Safari / desktop: безопасный no-op.
-  События: `hapticUiTap`, `hapticPick`, `hapticSnapPreview`, `hapticPlace`, `hapticClear(lines, combo)` (синхронно со всплеском пузыриков `205ms` и отдачей поля), `hapticAllClear`, `hapticNewRecord`, `hapticTrayRefill`, `hapticInvalid` (неверный дроп и тряска пустого имени), `hapticGameOver`, `hapticPreview`.
+  - Android Web / PWA: `navigator.vibrate` (полноценные длительности без ослабляющего ползунка);
+  - iOS Safari / desktop: безопасный no-op (Apple блокирует программную веб-вибрацию в браузере).
+  События: `hapticUiTap`, `hapticPick`, `hapticSnapPreview`, `hapticPlace`, `hapticClear(lines, combo)` (синхронно со всплеском пузыриков `205ms` и отдачей поля), `hapticAllClear`, `hapticNewRecord`, `hapticTrayRefill`, `hapticInvalid`, `hapticGameOver`, `hapticPreview`.
+- **Оптимизация анимаций для мобильных GPU (`v1.3.0`):** предрендеренный спрайт радужного мыльного пузырика `96×96` (убрано создание `LinearGradient` на каждый пузырик/кольцо в кадре), полностью убраны `backdrop-filter: blur(...)` и поклеточный `filter: drop-shadow(...)`, добавлен `contain: layout style` на `.board-frame` и `.tray`, анимация фоновых `.orb` отключена на touch-устройствах (`pointer: coarse`) и при `prefers-reduced-motion`.
 - Приоритет `Escape`: смена имени → «Таблица лидеров» → «Настройки» → активное перетаскивание → выбранная фигура.
 
 ## Бесшовные обновления (Web/PWA + Mobile OTA)
