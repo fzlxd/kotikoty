@@ -1,4 +1,4 @@
-# Архитектура (`v1.4.8`)
+# Архитектура (`v1.4.9`)
 
 ## Слои модулей (TypeScript 7 + Vite 8)
 
@@ -73,7 +73,8 @@ index.html
 
 ## Управление, Haptics и стек `Escape`
 
-- Drag-and-drop (мышь + тач с подъёмом `-76px`) и click-to-place.
+- Drag-and-drop (мышь + тач с подъёмом `-76px`, захватом **за всю площадь `.tray-slot`**, магнитной доводкой `<= 0.65` клетки к ближайшей из 4 соседних позиций и `setPointerCapture` + проверкой `e.buttons === 0` против зависания при отпускании за пределами окна в Firefox) и click-to-place (с `invalid` SFX/вибрацией при нажатии на недоступную клетку).
+- Блокировка `contextmenu` на `.board-frame` и `#tray`, защита от двойной отправки `submitPlayerName()` / `#play-again-btn` и очистка `trayRefillHapticTimer` в `resetGame()`.
 - `pointercancel` всегда отменяет перетаскивание без постановки фигуры.
 - Защита от мультитача (`if (dragState) return`).
 - Нативная тактильная отдача через `src/platform/nativeBridge.ts` с простым переключателем **Вкл / Выкл** (`.toy-switch`, `kotikoty_haptics_enabled_v1`), анти-усталостным троттлингом `>= 28ms` и чёткими паттернами:

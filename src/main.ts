@@ -76,6 +76,7 @@ interface DragState {
   startY: number;
   moved: boolean;
   pointerId: number;
+  captureEl: HTMLElement | null;
   row: number | null;
   col: number | null;
 }
@@ -290,6 +291,7 @@ let cachedBoardMetrics: BoardMetrics | null = null;
 let clearTimer: number | null = null;
 let clearSubTimers: number[] = [];
 let gameOverTimer: number | null = null;
+let trayRefillHapticTimer: number | null = null;
 let nextPieceId = 1;
 let leaderboardReturnTo: ModalReturnTarget = null;
 let nameModalMode: NameModalMode = 'onboard';
@@ -601,7 +603,6 @@ function renderTray(): void {
       }
     }
 
-    pieceEl.addEventListener('pointerdown', (e) => onPiecePointerDown(e, idx, pieceEl));
     slotEl.appendChild(pieceEl);
   });
   returningSlotIndex = null;
@@ -959,7 +960,11 @@ function postMoveCheck(): void {
   if (tray.every((p) => p === null)) {
     dealTray();
     audio.sfx.trayRefill();
-    window.setTimeout(() => nativeBridge.hapticTrayRefill(), 65);
+    if (trayRefillHapticTimer !== null) window.clearTimeout(trayRefillHapticTimer);
+    trayRefillHapticTimer = window.setTimeout(() => {
+      trayRefillHapticTimer = null;
+      nativeBridge.hapticTrayRefill();
+    }, 65);
   }
   updateHud();
   renderTray();
@@ -1011,6 +1016,10 @@ function resetGame(): void {
   if (gameOverTimer !== null) {
     window.clearTimeout(gameOverTimer);
     gameOverTimer = null;
+  }
+  if (trayRefillHapticTimer !== null) {
+    window.clearTimeout(trayRefillHapticTimer);
+    trayRefillHapticTimer = null;
   }
   scoreAnimator.cancel();
   clearPreview();
@@ -1083,9 +1092,11 @@ function computeDropCoords(piece: TrayPiece, clientX: number, clientY: number, l
   const pieceH = piece.rows * metrics.cellH + (piece.rows - 1) * metrics.gapY;
   const topLeftX = clientX - pieceW / 2;
   const topLeftY = clientY + liftY - pieceH / 2;
-  const col = Math.round((topLeftX - metrics.originX) / metrics.stepX);
-  const row = Math.round((topLeftY - metrics.originY) / metrics.stepY);
-  return { row, col, topLeftX, topLeftY };
+  const exactCol = (topLeftX - metrics.originX) / metrics.stepX;
+  const exactRow = (topLeftY - metrics.originY) / metrics.stepY;
+  const col = Math.round(exactCol);
+  const row = Math.round(exactRow);
+  return { row, col, exactRow, exactCol, topLeftX, topLeftY };
 }
 
 function getPieceCenterPx(piece: TrayPiece, row: number, col: number, metrics: BoardMetrics) {
@@ -1148,13 +1159,42 @@ function computeClickCoords(piece: TrayPiece, clientX: number, clientY: number, 
 function positionDrag(clientX: number, clientY: number): void {
   if (!dragState) return;
   const { piece, floatingEl, metrics, liftY } = dragState;
-  const { row, col, topLeftX, topLeftY } = computeDropCoords(piece, clientX, clientY, liftY, metrics);
+  const { row, col, exactRow, exactCol, topLeftX, topLeftY } = computeDropCoords(piece, clientX, clientY, liftY, metrics);
   floatingEl.style.transform = `translate3d(${topLeftX}px, ${topLeftY}px, 0)`;
 
+  let snapRow: number | null = null;
+  let snapCol: number | null = null;
   if (canPlace(piece.matrix, row, col, grid)) {
-    dragState.row = row;
-    dragState.col = col;
-    showPreview(piece, row, col);
+    snapRow = row;
+    snapCol = col;
+  } else {
+    // Forgiving magnetic snap across the 4 immediate surrounding cells for shaky/imprecise releases
+    const rFloor = Math.floor(exactRow);
+    const rCeil = Math.ceil(exactRow);
+    const cFloor = Math.floor(exactCol);
+    const cCeil = Math.ceil(exactCol);
+    const candidates: ReadonlyArray<readonly [number, number]> = [
+      [rFloor, cFloor],
+      [rFloor, cCeil],
+      [rCeil, cFloor],
+      [rCeil, cCeil],
+    ];
+    let bestDist = 0.65;
+    for (const [cr, cc] of candidates) {
+      if (!canPlace(piece.matrix, cr, cc, grid)) continue;
+      const dist = Math.hypot(cr - exactRow, cc - exactCol);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        snapRow = cr;
+        snapCol = cc;
+      }
+    }
+  }
+
+  if (snapRow !== null && snapCol !== null) {
+    dragState.row = snapRow;
+    dragState.col = snapCol;
+    showPreview(piece, snapRow, snapCol);
   } else {
     dragState.row = null;
     dragState.col = null;
@@ -1164,6 +1204,10 @@ function positionDrag(clientX: number, clientY: number): void {
 
 function onGlobalPointerMove(e: PointerEvent): void {
   if (!dragState || e.pointerId !== dragState.pointerId) return;
+  if (e.pointerType === 'mouse' && e.buttons === 0) {
+    onGlobalPointerUp(e);
+    return;
+  }
   e.preventDefault();
   if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) >= 6) {
     dragState.moved = true;
@@ -1172,6 +1216,15 @@ function onGlobalPointerMove(e: PointerEvent): void {
 }
 
 function cleanupDragListeners(): void {
+  if (dragState && dragState.captureEl) {
+    try {
+      if (dragState.captureEl.hasPointerCapture?.(dragState.pointerId)) {
+        dragState.captureEl.releasePointerCapture(dragState.pointerId);
+      }
+    } catch {
+      // Safe no-op if pointer capture was already released
+    }
+  }
   window.removeEventListener('pointermove', onGlobalPointerMove);
   window.removeEventListener('pointerup', onGlobalPointerUp);
   window.removeEventListener('pointercancel', onGlobalPointerCancel);
@@ -1220,7 +1273,7 @@ function onGlobalPointerCancel(e: PointerEvent): void {
   renderTray();
 }
 
-function onPiecePointerDown(e: PointerEvent, slotIndex: number, pieceEl: HTMLDivElement): void {
+function onPiecePointerDown(e: PointerEvent, slotIndex: number, pieceEl: HTMLDivElement, captureEl: HTMLElement | null = null): void {
   if (isAnimating || isGameOver || dragState) return;
   if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
   const piece = tray[slotIndex];
@@ -1248,9 +1301,16 @@ function onPiecePointerDown(e: PointerEvent, slotIndex: number, pieceEl: HTMLDiv
     startY: e.clientY,
     moved: false,
     pointerId: e.pointerId,
+    captureEl,
     row: null,
     col: null,
   };
+
+  try {
+    captureEl?.setPointerCapture?.(e.pointerId);
+  } catch {
+    // Safe no-op on browsers or synthetic events without pointer capture
+  }
 
   pieceEl.classList.add('dragging');
   positionDrag(e.clientX, e.clientY);
@@ -1259,6 +1319,22 @@ function onPiecePointerDown(e: PointerEvent, slotIndex: number, pieceEl: HTMLDiv
   window.addEventListener('pointerup', onGlobalPointerUp);
   window.addEventListener('pointercancel', onGlobalPointerCancel);
 }
+
+// Whole-slot forgiving touch targets bound once on permanent tray slot containers
+const trayEl = document.getElementById('tray');
+traySlotEls.forEach((slotEl, idx) => {
+  slotEl.addEventListener('pointerdown', (e) => {
+    const pieceEl = slotEl.querySelector<HTMLDivElement>('.tray-piece');
+    if (pieceEl) onPiecePointerDown(e, idx, pieceEl, slotEl);
+  });
+});
+
+// Prevent browser long-press / right-click menus on interactive game surfaces
+const preventContextMenu = (e: Event): void => {
+  e.preventDefault();
+};
+if (boardFrameEl) boardFrameEl.addEventListener('contextmenu', preventContextMenu);
+if (trayEl) trayEl.addEventListener('contextmenu', preventContextMenu);
 
 // Modals: Name Onboarding / Rename, Leaderboard, Settings
 function openNameModal({ mode = 'onboard', returnTo = null }: { mode?: NameModalMode; returnTo?: ModalReturnTarget } = {}): void {
@@ -1305,6 +1381,7 @@ function closeNameModal(): void {
 }
 
 function submitPlayerName(): void {
+  if (!nameModal || nameModal.classList.contains('hidden')) return;
   const clean = sanitizePlayerName(playerNameInput ? playerNameInput.value : '');
   if (!clean) {
     audio.sfx.invalid();
@@ -1560,6 +1637,9 @@ boardEl.addEventListener('click', (e: MouseEvent) => {
   const { row, col } = computeClickCoords(piece, e.clientX, e.clientY, metrics);
   if (canPlace(piece.matrix, row, col, grid)) {
     placePiece(selectedSlot, row, col);
+  } else {
+    audio.sfx.invalid();
+    nativeBridge.hapticInvalid();
   }
 });
 
@@ -1697,6 +1777,7 @@ restartBtn.addEventListener('click', () => {
   resetGame();
 });
 playAgainBtn.addEventListener('click', () => {
+  if (!isGameOver) return;
   audio.ensureAudio();
   audio.sfx.uiClick();
   nativeBridge.hapticUiTap();
