@@ -490,9 +490,11 @@
 
 /* Settings Modal */
 .settings-card {
-  gap: 14px;
-  padding: 22px 22px 20px;
+  gap: 12px;
+  padding: 20px 20px 18px;
   text-align: left;
+  max-height: calc(100dvh - 36px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
 }
 
 .settings-top {
@@ -541,6 +543,7 @@
   font-variant-numeric: tabular-nums;
   min-width: 40px;
   text-align: right;
+  white-space: nowrap;
 }
 
 .setting-control {

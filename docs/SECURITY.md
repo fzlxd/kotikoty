@@ -1,12 +1,14 @@
-# Безопасность и целостность данных (`v1.0.0`)
+# Безопасность и целостность данных (`v1.1.0`)
 
 ## 1. HTTP-заголовки и CSP (`vercel.json`)
 
 - `Content-Security-Policy`:
-  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests`
 - В собранном `dist/index.html` нет ни одного inline-скрипта, inline-обработчика событий или inline-атрибута `style="..."`.
-- Дополнительно включены `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+- Дополнительно включены `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()`.
 - В `capacitor.config.ts` для Android отключён mixed content (`allowMixedContent: false`), для iOS ограничена навигация (`limitsNavigationsToAppBoundDomains: true`).
+- В `.gitignore` и `.vercelignore` исключены `.env`, `.env.*`, `AGENTS.md`, `docs/`, `tests/`, `README.md`.
+- Зависимости проверены через `npm audit`: **0 уязвимостей** (`info/low/moderate/high/critical = 0`).
 
 ## 2. Защита от XSS
 
@@ -18,7 +20,7 @@
 - Записи `kotikoty_leaderboard_v2` и `kotikoty_best_v2` оборачиваются в подписанный конверт `{ v: 2, data, sig }` с солёной двунаправленной контрольной суммой по каноническому JSON.
 - При загрузке проверяются версия, подпись и инварианты диапазонов (`0 <= score <= 500000`, `0 <= maxCombo <= 200`, допустимое имя и индекс аватара). Подделанные данные автоматически сбрасываются.
 - Внутри `src/main.ts` работает авторитетный журнал партии `createRunLedger()`, независимо пересчитывающий очки по формулам `src/core/rules.ts`.
-- Все 14 ключевых инвариантов покрыты автотестами Vitest (`tests/`).
+- Все 18 ключевых инвариантов покрыты автотестами Vitest (`tests/`).
 - Глобальные переменные в `window` отсутствуют.
 
 ## 4. Честные границы клиентской безопасности

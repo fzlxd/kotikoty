@@ -1,6 +1,8 @@
-import type { AudioSettings, LeaderboardEntry } from '../types/game';
+import type { AudioSettings, HapticsSettings, LeaderboardEntry } from '../types/game';
 import {
   CAT_PALETTES,
+  DEFAULT_HAPTICS_ENABLED,
+  DEFAULT_HAPTICS_INTENSITY,
   DEFAULT_MUSIC_VOL,
   DEFAULT_SFX_VOL,
   MAX_PLAUSIBLE_COMBO,
@@ -231,4 +233,18 @@ export function saveMusicVolume(vol: number): void {
 
 export function saveSfxVolume(vol: number): void {
   writeStorageString(STORAGE_KEYS.SFX_VOL, clamp01(vol).toFixed(2));
+}
+
+export function loadHapticsSettings(): HapticsSettings {
+  const enabled = readStorageBool(STORAGE_KEYS.HAPTICS_ENABLED, DEFAULT_HAPTICS_ENABLED);
+  const intensity = clamp01(readStorageNumber(STORAGE_KEYS.HAPTICS_INTENSITY, DEFAULT_HAPTICS_INTENSITY));
+  return { enabled, intensity };
+}
+
+export function saveHapticsEnabled(enabled: boolean): void {
+  writeStorageString(STORAGE_KEYS.HAPTICS_ENABLED, String(Boolean(enabled)));
+}
+
+export function saveHapticsIntensity(intensity: number): void {
+  writeStorageString(STORAGE_KEYS.HAPTICS_INTENSITY, clamp01(intensity).toFixed(2));
 }

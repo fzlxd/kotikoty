@@ -1,5 +1,15 @@
 # История изменений (CHANGELOG)
 
+## `1.1.0` — Вибрации с настройкой силы, усиление безопасности и `AGENTS.md`
+- **Было (`1.0.1`):** были только базовые вызовы `hapticLight`/`hapticMedium`/`hapticSuccess`/`hapticWarning` без настроек отключения и силы; отсутствовал `AGENTS.md`; в CSP не было `upgrade-insecure-requests`, `COOP`/`CORP` и расширенной `Permissions-Policy`; в документации оставались упоминания Capacitor 8 при фактическом Capacitor 9.
+- **Стало:**
+  - **Полная хореография вибраций (`src/platform/nativeBridge.ts`):** тактильная отдача на все уместные события — нажатия UI (`hapticUiTap`), взятие/выбор фигуры (`hapticPick`), вход в очищаемую линию (`hapticSnapPreview`), постановка (`hapticPlace`), очистка линий с эскалацией и синхронизацией со всплеском `205ms` (`hapticClear`), `All Clear` (`hapticAllClear`), новый рекорд (`hapticNewRecord`), пополнение лотка (`hapticTrayRefill`), неверный ход и тряска пустого имени (`hapticInvalid`), `Game Over` (`hapticGameOver`). Добавлен троттлинг `>= 28ms` против перегрузки `VibratorService`.
+  - **Настройки вибрации (`#settings-modal`):** переключатель вкл/выкл и слайдер силы `0–100%` (`Выкл` / `Слабая · N%` / `Средняя · N%` / `Сильная · N%`), сохраняемые в `localStorage` (`kotikoty_haptics_enabled_v1`, `kotikoty_haptics_intensity_v1`), с превью-откликом при изменении и `max-height` + скроллом на низких экранах.
+  - **Адаптация Android / iOS / Web:** на нативном iOS/Android сила маппится на `ImpactStyle.Light/Medium/Heavy`, `selectionChanged`, `NotificationType`; на Android Web/PWA длительности `navigator.vibrate` масштабируются (`0.45 + 0.85 * intensity`) с сохранением пауз; на iOS Safari/desktop — безопасный no-op.
+  - **Безопасность (клиент/сервер/проект):** в `vercel.json` добавлены `upgrade-insecure-requests`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, расширена `Permissions-Policy`; `.env*` добавлены в `.gitignore` и `.vercelignore`; `AGENTS.md` исключён из прод-деплоя; проверен `npm audit` (**0 уязвимостей**).
+  - **`AGENTS.md` (стандарт AAIF):** добавлен компактный корневой файл инструкций для ИИ-агентов с границами архитектуры, инвариантами и командами.
+  - **Тесты и актуальные версии:** добавлен `tests/haptics.test.ts` (итого 5 файлов, 18 тестов); документация синхронизирована с фактическими версиями (`TypeScript 7`, `Vite 8`, `Vitest 5`, `Capacitor 9`).
+
 ## `1.0.1` — Полировка компактного landscape, iPhone SE и плотности верхнего баннера
 - **Было (`1.0.0`):** на компактном горизонтальном экране (`667×375`) шапка HUD и лоток сжимались до ширины поля; на iPhone SE (`375×667`) высокие 3-рядные фигуры вплотную касались нижней рамки слота; сквозь полупрозрачный край верхнего баннера слегка просвечивала полоска `Комбо ×N`.
 - **Стало:**

@@ -352,6 +352,26 @@
         </div>
       </div>
 
+      <div class="setting-group">
+        <div class="setting-label-row">
+          <label for="haptics-slider" class="setting-label">Вибрация</label>
+          <span id="haptics-pct" class="setting-pct">Средняя · 70%</span>
+        </div>
+        <div class="setting-control">
+          <button id="haptics-toggle-btn" class="icon-btn mute-mini-btn" type="button" aria-label="Выключить вибрацию" aria-pressed="false">
+            <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="7" y="4" width="10" height="16" rx="2" stroke="currentColor" stroke-width="2" fill="none" />
+              <path d="M4 8l-1.5 2L4 12l-1.5 2L4 16M20 8l1.5 2L20 12l1.5 2L20 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            </svg>
+            <svg class="icon-off hidden" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="7" y="4" width="10" height="16" rx="2" stroke="currentColor" stroke-width="2" fill="none" />
+              <path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+            </svg>
+          </button>
+          <input id="haptics-slider" class="volume-slider" type="range" min="0" max="100" step="1" value="70" aria-label="Сила вибрации" />
+        </div>
+      </div>
+
       <button id="settings-done-btn" class="primary-btn" type="button">Готово</button>
       <div id="app-version" class="settings-version" aria-label="Версия приложения"></div>
     </div>

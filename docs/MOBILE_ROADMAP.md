@@ -1,10 +1,10 @@
-# Мобильная сборка (Capacitor 8: App Store и Google Play)
+# Мобильная сборка (Capacitor 9: App Store и Google Play)
 
-Проект `kotikoty` построен на `TypeScript + Vite (base: './') + Capacitor 8`, поэтому вся сборка `dist/` напрямую переиспользуется в нативных контейнерах **iOS (WKWebView)** и **Android (WebView)** без переписывания кода игры.
+Проект `kotikoty` построен на `TypeScript 7 + Vite 8 (base: './') + Capacitor 9`, поэтому вся сборка `dist/` напрямую переиспользуется в нативных контейнерах **iOS (WKWebView)** и **Android (WebView)** без переписывания кода игры.
 
-## Что уже подготовлено в v1.0.0
+## Что уже подготовлено в v1.1.0
 - `capacitor.config.ts` (`appId: app.kotikoty.game`, `webDir: dist`, `contentInset: 'never'`, `overlaysWebView: true`, `backgroundColor: '#f2ebff'`).
-- `src/platform/nativeBridge.ts` — единый фасад для `@capacitor/haptics`, `@capacitor/status-bar`, `@capacitor/splash-screen` с безопасным fallback для браузера.
+- `src/platform/nativeBridge.ts` — единый фасад для `@capacitor/haptics` (переключатель + регулятор силы `Слабая`/`Средняя`/`Сильная` + анти-усталостный троттлинг), `@capacitor/status-bar`, `@capacitor/splash-screen` с безопасным fallback для браузера.
 - `public/icons/` (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) и `public/manifest.webmanifest`.
 - `safe-area-inset-*`, блокировка rubber-band скролла/выделения/touch-callout, адаптация под iPhone SE, iPhone 15/16, iPhone Pro Max, iPad и landscape.
 - Чистая модульная граница: `src/core/` полностью не зависит от DOM и платформы.
@@ -19,7 +19,7 @@
    npm run cap:sync
    npx cap open ios
    ```
-   Capacitor 8 использует **Swift Package Manager (SPM)** по умолчанию — CocoaPods больше не требуется.
+   Capacitor 9 использует **Swift Package Manager (SPM)** по умолчанию — CocoaPods больше не требуется.
 3. В Xcode:
    - Укажите Team, Signing & Capabilities и проверьте `Bundle Identifier` (`app.kotikoty.game`).
    - Добавьте файл `PrivacyInfo.xcprivacy` (обязателен для App Store: укажите использование `UserDefaults`/локального хранилища при необходимости и отсутствие трекинга).

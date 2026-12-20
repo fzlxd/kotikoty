@@ -1,6 +1,6 @@
-# Архитектура (`v1.0.0`)
+# Архитектура (`v1.1.0`)
 
-## Слои модулей (TypeScript + Vite 8)
+## Слои модулей (TypeScript 7 + Vite 8)
 
 ```text
 index.html
@@ -21,7 +21,7 @@ index.html
         └── src/ui/renderer.ts       (безопасный DOM-рендер, попапы, баннеры, твин счёта)
 ```
 
-Сборка Vite использует `base: './'`, поэтому одинаково корректно работает на Vercel CDN и внутри нативных `WKWebView` / Android `WebView` с Capacitor 8. Ни один модуль не пишет данные в `window`.
+Сборка Vite использует `base: './'`, поэтому одинаково корректно работает на Vercel CDN и внутри нативных `WKWebView` / Android `WebView` с Capacitor 9. Ни один модуль не пишет данные в `window`.
 
 ## Слои CSS (`src/styles/`)
 
@@ -63,5 +63,9 @@ index.html
 - Drag-and-drop (мышь + тач с подъёмом `-76px`) и click-to-place.
 - `pointercancel` всегда отменяет перетаскивание без постановки фигуры.
 - Защита от мультитача (`if (dragState) return`).
-- Нативная тактильная отдача через `nativeBridge` (`Light` / `Medium` / `Success` / `Warning`).
+- Нативная тактильная отдача через `src/platform/nativeBridge.ts` с переключателем вкл/выкл, регулятором силы (`0–100%`: `Выкл` / `Слабая` / `Средняя` / `Сильная`), анти-усталостным троттлингом `>= 28ms` и адаптивным маппингом:
+  - iOS / Android (Capacitor 9): `@capacitor/haptics` (`selectionChanged`, `ImpactStyle.Light/Medium/Heavy`, `NotificationType.Success/Warning/Error`);
+  - Android Web / PWA: масштабированные длительности `navigator.vibrate` (`factor = 0.45 + 0.85 * intensity`, паузы сохраняются);
+  - iOS Safari / desktop: безопасный no-op.
+  События: `hapticUiTap`, `hapticPick`, `hapticSnapPreview`, `hapticPlace`, `hapticClear(lines, combo)` (синхронно со всплеском пузыриков `205ms` и отдачей поля), `hapticAllClear`, `hapticNewRecord`, `hapticTrayRefill`, `hapticInvalid` (неверный дроп и тряска пустого имени), `hapticGameOver`, `hapticPreview`.
 - Приоритет `Escape`: смена имени → «Таблица лидеров» → «Настройки» → активное перетаскивание → выбранная фигура.

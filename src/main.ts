@@ -9,6 +9,7 @@ import type { BoardMetrics, Grid, GridCoord, LeaderboardEntry, ModalReturnTarget
 import {
   ALL_CLEAR_BONUS,
   COMBO_GRACE_MOVES,
+  DEFAULT_HAPTICS_INTENSITY,
   DEFAULT_MUSIC_VOL,
   DEFAULT_SFX_VOL,
   GRID_SIZE,
@@ -32,16 +33,19 @@ import {
   getPlayerRank,
   loadAudioSettings,
   loadBestScore,
+  loadHapticsSettings,
   loadLeaderboard,
   loadPlayerName,
   sanitizePlayerName,
   saveBestScore,
+  saveHapticsEnabled,
+  saveHapticsIntensity,
   saveMusicVolume,
   savePlayerName,
   saveSfxVolume,
   upsertPlayerScore,
 } from './platform/storage';
-import { createNativeBridge } from './platform/nativeBridge';
+import { createNativeBridge, getHapticTier } from './platform/nativeBridge';
 import { createAudioManager } from './engine/audio';
 import { createFxManager } from './engine/fx';
 import { runSplashPreloader } from './engine/preloader';
@@ -93,6 +97,9 @@ const musicMuteBtn = document.getElementById('music-mute-btn')!;
 const sfxSlider = document.getElementById('sfx-slider') as HTMLInputElement;
 const sfxPctEl = document.getElementById('sfx-pct');
 const sfxMuteBtn = document.getElementById('sfx-mute-btn')!;
+const hapticsSlider = document.getElementById('haptics-slider') as HTMLInputElement | null;
+const hapticsPctEl = document.getElementById('haptics-pct');
+const hapticsToggleBtn = document.getElementById('haptics-toggle-btn');
 const restartBtn = document.getElementById('restart-btn')!;
 const dragLayerEl = document.getElementById('drag-layer')!;
 const bannerLayerEl = document.getElementById('banner-layer');
@@ -162,7 +169,14 @@ if (gameoverCatEl) gameoverCatEl.replaceChildren(createCatTileElement(4, { extra
 if (nameModalCatEl) nameModalCatEl.replaceChildren(createCatTileElement(3, { extraClass: 'modal-cat-tile' }));
 
 // Module-scoped game state (zero window globals)
-const nativeBridge = createNativeBridge();
+const initialHaptics = loadHapticsSettings();
+let hapticsEnabled = initialHaptics.enabled;
+let hapticsIntensity = initialHaptics.intensity;
+let lastHapticsIntensity = hapticsIntensity > 0 ? hapticsIntensity : DEFAULT_HAPTICS_INTENSITY;
+
+const nativeBridge = createNativeBridge({
+  getHapticsSettings: () => ({ enabled: hapticsEnabled, intensity: hapticsIntensity }),
+});
 const runLedger = createRunLedger();
 const scoreAnimator = createScoreAnimator(scoreEl, bestEl);
 
@@ -225,6 +239,7 @@ const spawnedPieceIds = new Set<number>();
 let previewCells: GridCoord[] = [];
 let previewClearCells: GridCoord[] = [];
 let lastPreviewKey = '';
+let lastPreviewHadClears = false;
 let clearTimer: number | null = null;
 let clearSubTimers: number[] = [];
 let gameOverTimer: number | null = null;
@@ -277,6 +292,33 @@ function applySfxVolume(vol: number, persist = true): void {
   updateMuteBtnUI(sfxMuteBtn, pct === 0);
   audio.syncSfxVolume(sfxVolume);
   if (persist) saveSfxVolume(sfxVolume);
+}
+
+function applyHapticsSettings(enabled: boolean, intensity: number, persist = true): void {
+  hapticsIntensity = clamp01(intensity);
+  hapticsEnabled = Boolean(enabled) && hapticsIntensity > 0;
+  if (hapticsIntensity > 0) lastHapticsIntensity = hapticsIntensity;
+  const pct = hapticsEnabled ? Math.round(hapticsIntensity * 100) : 0;
+  const tier = getHapticTier(hapticsEnabled, hapticsIntensity);
+  if (hapticsSlider) {
+    hapticsSlider.value = String(pct);
+    hapticsSlider.style.setProperty('--fill', `${pct}%`);
+  }
+  if (hapticsPctEl) {
+    const label = tier === 'off'
+      ? 'Выкл'
+      : tier === 'light'
+        ? `Слабая · ${pct}%`
+        : tier === 'medium'
+          ? `Средняя · ${pct}%`
+          : `Сильная · ${pct}%`;
+    hapticsPctEl.textContent = label;
+  }
+  updateMuteBtnUI(hapticsToggleBtn, tier === 'off');
+  if (persist) {
+    saveHapticsEnabled(hapticsEnabled);
+    saveHapticsIntensity(hapticsIntensity);
+  }
 }
 
 // Geometry helpers
@@ -347,6 +389,7 @@ function clearPreview(): void {
   previewCells = [];
   previewClearCells = [];
   lastPreviewKey = '';
+  lastPreviewHadClears = false;
 }
 
 function showPreview(piece: TrayPiece, startRow: number, startCol: number): void {
@@ -357,10 +400,16 @@ function showPreview(piece: TrayPiece, startRow: number, startCol: number): void
   const key = `${piece.id}:${startRow}:${startCol}`;
   if (key === lastPreviewKey) return;
 
+  const prevHadClears = lastPreviewHadClears;
   clearPreview();
   lastPreviewKey = key;
 
   const clears = getPreviewClears(grid, piece.matrix, startRow, startCol);
+  const hasClears = clears.rows.length > 0 || clears.cols.length > 0;
+  lastPreviewHadClears = hasClears;
+  if (hasClears && !prevHadClears) {
+    nativeBridge.hapticSnapPreview();
+  }
   const clearSet = new Set<string>();
   clears.rows.forEach((r) => {
     for (let c = 0; c < GRID_SIZE; c++) clearSet.add(`${r},${c}`);
@@ -515,7 +564,7 @@ function commitScoreIncrease({ suppressNewRecordBanner = false }: { suppressNewR
     if (initialBestAtRunStart > 0 && !beatBestToastShown) {
       beatBestToastShown = true;
       audio.sfx.newBest();
-      nativeBridge.hapticSuccess();
+      nativeBridge.hapticNewRecord();
       const bRect = boardEl.getBoundingClientRect();
       fx.spawnSoapBubbles(bRect.left + bRect.width / 2, bRect.top + 36, 14, {
         spread: 42, minR: 5, maxR: 15, speedMin: 35, speedMax: 120, lift: 52, maxLifeMin: 0.75, maxLifeMax: 1.25,
@@ -566,7 +615,7 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
   selectedSlot = null;
   runLedger.recordPlace(placedCount);
   audio.sfx.place();
-  nativeBridge.hapticMedium();
+  nativeBridge.hapticPlace();
 
   const { rows, cols } = getFullLines(grid);
   const linesCleared = rows.length + cols.length;
@@ -588,7 +637,7 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
     if (celebration.banner) {
       showTopBanner(bannerLayerEl, celebration.banner);
     }
-    if (linesCleared >= 2 || combo >= 2) nativeBridge.hapticSuccess();
+    nativeBridge.hapticClear(linesCleared, combo);
 
     const toClear = new Map<string, GridCoord>();
     rows.forEach((r) => {
@@ -695,7 +744,7 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
         runLedger.recordAllClear();
         commitScoreIncrease({ suppressNewRecordBanner: true });
         audio.sfx.allClear();
-        nativeBridge.hapticSuccess();
+        nativeBridge.hapticAllClear();
         triggerElementAnim(boardFrameEl, 'board-mega');
         fx.spawnAllClearCelebration();
         const bRect = boardEl.getBoundingClientRect();
@@ -731,6 +780,7 @@ function postMoveCheck(): void {
   if (tray.every((p) => p === null)) {
     dealTray();
     audio.sfx.trayRefill();
+    nativeBridge.hapticTrayRefill();
   }
   updateHud();
   renderTray();
@@ -751,7 +801,7 @@ function triggerGameOver(): void {
     leaderboard = res.leaderboard;
   }
   audio.sfx.gameOver();
-  nativeBridge.hapticWarning();
+  nativeBridge.hapticGameOver();
   finalScoreEl.textContent = String(stats.totalScore);
   finalBestEl.textContent = String(bestScore);
   if (finalLinesEl) finalLinesEl.textContent = String(stats.linesCleared);
@@ -960,7 +1010,7 @@ function onGlobalPointerUp(e: PointerEvent): void {
   if (!state.moved) {
     selectedSlot = selectedSlot === state.slotIndex ? null : state.slotIndex;
     audio.sfx.select();
-    nativeBridge.hapticLight();
+    nativeBridge.hapticPick();
     clearPreview();
     renderTray();
     return;
@@ -970,7 +1020,7 @@ function onGlobalPointerUp(e: PointerEvent): void {
     placePiece(state.slotIndex, state.row, state.col);
   } else {
     audio.sfx.invalid();
-    nativeBridge.hapticWarning();
+    nativeBridge.hapticInvalid();
     returningSlotIndex = state.slotIndex;
     clearPreview();
     renderTray();
@@ -995,7 +1045,7 @@ function onPiecePointerDown(e: PointerEvent, slotIndex: number, pieceEl: HTMLDiv
   clearPreview();
   audio.ensureAudio();
   audio.sfx.pick();
-  nativeBridge.hapticLight();
+  nativeBridge.hapticPick();
 
   const metrics = getBoardMetrics();
   const liftY = e.pointerType === 'touch' ? -76 : -14;
@@ -1072,7 +1122,7 @@ function submitPlayerName(): void {
   const clean = sanitizePlayerName(playerNameInput ? playerNameInput.value : '');
   if (!clean) {
     audio.sfx.invalid();
-    nativeBridge.hapticWarning();
+    nativeBridge.hapticInvalid();
     if (nameErrorEl) nameErrorEl.classList.remove('hidden');
     if (playerNameInput) {
       triggerElementAnim(playerNameInput, 'shake');
@@ -1104,7 +1154,7 @@ function submitPlayerName(): void {
   updateHud(true);
 
   audio.sfx.select();
-  nativeBridge.hapticLight();
+  nativeBridge.hapticPick();
   if (nameModal) nameModal.classList.add('hidden');
 
   if (nameModalReturnTo === 'leaderboard') {
@@ -1238,17 +1288,17 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
   }
 });
 
-if (leaderboardBtn) leaderboardBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticLight(); openLeaderboard(null); });
-if (gameoverLeaderboardBtn) gameoverLeaderboardBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticLight(); openLeaderboard('gameover'); });
-if (closeLeaderboardBtn) closeLeaderboardBtn.addEventListener('click', () => { audio.sfx.uiClick(); nativeBridge.hapticLight(); closeLeaderboard(); });
-if (leaderboardDoneBtn) leaderboardDoneBtn.addEventListener('click', () => { audio.sfx.uiClick(); nativeBridge.hapticLight(); closeLeaderboard(); });
+if (leaderboardBtn) leaderboardBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticUiTap(); openLeaderboard(null); });
+if (gameoverLeaderboardBtn) gameoverLeaderboardBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticUiTap(); openLeaderboard('gameover'); });
+if (closeLeaderboardBtn) closeLeaderboardBtn.addEventListener('click', () => { audio.sfx.uiClick(); nativeBridge.hapticUiTap(); closeLeaderboard(); });
+if (leaderboardDoneBtn) leaderboardDoneBtn.addEventListener('click', () => { audio.sfx.uiClick(); nativeBridge.hapticUiTap(); closeLeaderboard(); });
 if (leaderboardModal) leaderboardModal.addEventListener('click', (e) => { if (e.target === leaderboardModal) closeLeaderboard(); });
 
 if (changeNameBtn) {
   changeNameBtn.addEventListener('click', () => {
     audio.ensureAudio();
     audio.sfx.uiClick();
-    nativeBridge.hapticLight();
+    nativeBridge.hapticUiTap();
     if (leaderboardModal) leaderboardModal.classList.add('hidden');
     openNameModal({ mode: 'rename', returnTo: 'leaderboard' });
   });
@@ -1258,20 +1308,20 @@ if (settingsRenameBtn) {
   settingsRenameBtn.addEventListener('click', () => {
     audio.ensureAudio();
     audio.sfx.uiClick();
-    nativeBridge.hapticLight();
+    nativeBridge.hapticUiTap();
     settingsModal.classList.add('hidden');
     openNameModal({ mode: 'rename', returnTo: 'settings' });
   });
 }
 
-if (closeNameBtn) closeNameBtn.addEventListener('click', () => { audio.sfx.uiClick(); nativeBridge.hapticLight(); closeNameModal(); });
+if (closeNameBtn) closeNameBtn.addEventListener('click', () => { audio.sfx.uiClick(); nativeBridge.hapticUiTap(); closeNameModal(); });
 if (nameModal) nameModal.addEventListener('click', (e) => { if (e.target === nameModal && nameModalMode === 'rename') closeNameModal(); });
 
 if (randomNameBtn) {
   randomNameBtn.addEventListener('click', () => {
     audio.ensureAudio();
     audio.sfx.pick();
-    nativeBridge.hapticLight();
+    nativeBridge.hapticPick();
     if (!playerNameInput) return;
     const current = playerNameInput.value.trim();
     let pick = RANDOM_CAT_NAMES[Math.floor(Math.random() * RANDOM_CAT_NAMES.length)];
@@ -1287,14 +1337,14 @@ if (randomNameBtn) {
 if (playerNameInput) playerNameInput.addEventListener('input', () => { if (nameErrorEl) nameErrorEl.classList.add('hidden'); });
 if (nameForm) nameForm.addEventListener('submit', (e) => { e.preventDefault(); audio.ensureAudio(); submitPlayerName(); });
 
-settingsBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticLight(); openSettings(); });
-closeSettingsBtn.addEventListener('click', () => { audio.sfx.uiClick(); nativeBridge.hapticLight(); closeSettings(); });
-settingsDoneBtn.addEventListener('click', () => { audio.sfx.uiClick(); nativeBridge.hapticLight(); closeSettings(); });
+settingsBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticUiTap(); openSettings(); });
+closeSettingsBtn.addEventListener('click', () => { audio.sfx.uiClick(); nativeBridge.hapticUiTap(); closeSettings(); });
+settingsDoneBtn.addEventListener('click', () => { audio.sfx.uiClick(); nativeBridge.hapticUiTap(); closeSettings(); });
 settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
 
 musicSlider.addEventListener('input', () => applyMusicVolume(Number(musicSlider.value) / 100, true));
 musicMuteBtn.addEventListener('click', () => {
-  nativeBridge.hapticLight();
+  nativeBridge.hapticUiTap();
   if (musicVolume > 0) {
     lastMusicVol = musicVolume;
     applyMusicVolume(0, true);
@@ -1311,7 +1361,7 @@ sfxSlider.addEventListener('change', () => {
   }
 });
 sfxMuteBtn.addEventListener('click', () => {
-  nativeBridge.hapticLight();
+  nativeBridge.hapticUiTap();
   if (sfxVolume > 0) {
     lastSfxVol = sfxVolume;
     applySfxVolume(0, true);
@@ -1322,14 +1372,42 @@ sfxMuteBtn.addEventListener('click', () => {
   }
 });
 
-restartBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticLight(); resetGame(); });
-playAgainBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticLight(); resetGame(); });
+if (hapticsSlider) {
+  hapticsSlider.addEventListener('input', () => {
+    const val = Number(hapticsSlider.value) / 100;
+    applyHapticsSettings(val > 0, val, true);
+  });
+  hapticsSlider.addEventListener('change', () => {
+    if (hapticsEnabled && hapticsIntensity > 0) {
+      nativeBridge.hapticPreview();
+    }
+  });
+}
+
+if (hapticsToggleBtn) {
+  hapticsToggleBtn.addEventListener('click', () => {
+    audio.ensureAudio();
+    audio.sfx.uiClick();
+    if (hapticsEnabled) {
+      lastHapticsIntensity = hapticsIntensity > 0 ? hapticsIntensity : DEFAULT_HAPTICS_INTENSITY;
+      applyHapticsSettings(false, lastHapticsIntensity, true);
+    } else {
+      const next = lastHapticsIntensity > 0 ? lastHapticsIntensity : DEFAULT_HAPTICS_INTENSITY;
+      applyHapticsSettings(true, next, true);
+      nativeBridge.hapticPreview();
+    }
+  });
+}
+
+restartBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticUiTap(); resetGame(); });
+playAgainBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticUiTap(); resetGame(); });
 
 // Initialize
 void nativeBridge.initNativeChrome();
 syncPlayerNameLabels();
 applyMusicVolume(musicVolume, false);
 applySfxVolume(sfxVolume, false);
+applyHapticsSettings(hapticsEnabled, hapticsIntensity, false);
 fx.resize();
 resetGame();
 

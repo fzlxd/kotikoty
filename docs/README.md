@@ -1,4 +1,4 @@
-# kotikoty — документация (`v1.0.0`)
+# kotikoty — документация (`v1.1.0`)
 
 Пазл-игра в стиле Block Blast (поле `8×8`) с пастельными 3D-котиками, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, выровненным звуком, онбордингом игрока и локальной таблицей лидеров.
 
@@ -7,10 +7,11 @@
 ```text
 kotikoty/
 ├── index.html                  # Точка входа с PWA/Apple мета-тегами и разметкой
-├── package.json                # Единый источник версии (1.0.0), скрипты и зависимости
-├── tsconfig.json               # Строгий TypeScript-конфиг
-├── vite.config.ts              # Vite 8 (base: './', __APP_VERSION__) + Vitest
-├── capacitor.config.ts         # Конфиг Capacitor 8 для iOS (SPM) и Android
+├── AGENTS.md                   # Инструкции для ИИ-агентов (стандарт AAIF)
+├── package.json                # Единый источник версии (1.1.0), скрипты и зависимости
+├── tsconfig.json               # Строгий TypeScript 7-конфиг
+├── vite.config.ts              # Vite 8 (base: './', __APP_VERSION__) + Vitest 5
+├── capacitor.config.ts         # Конфиг Capacitor 9 для iOS (SPM) и Android
 ├── vercel.json                 # Сборка Vite, CSP/заголовки безопасности и кеширование
 ├── public/
 │   ├── manifest.webmanifest    # Манифест PWA (portrait, standalone, #f2ebff)
@@ -31,14 +32,14 @@ kotikoty/
 │   │   └── integrity.ts        # Подписанный конверт localStorage и runLedger
 │   ├── platform/               # Граница Web ↔ Native
 │   │   ├── storage.ts          # Санитизация имени, миграция и хранение рекордов/настроек
-│   │   └── nativeBridge.ts     # Фасад Capacitor 8 (Haptics, StatusBar, SplashScreen)
+│   │   └── nativeBridge.ts     # Фасад Capacitor 9 (Haptics с силой/переключателем, StatusBar, SplashScreen)
 │   ├── engine/                 # Движок эффектов, аудио и загрузки
 │   │   ├── audio.ts            # Кривая pow(v, 1.5), SFX-шина с компрессором, BGM/SFX
 │   │   ├── fx.ts               # Два canvas: искры поля и прозрачные мыльные пузырики
 │   │   └── preloader.ts        # Взвешенная предзагрузка картинок, звука и шрифтов
 │   ├── ui/renderer.ts          # Безопасный DOM-рендер (textContent), попапы, баннеры
 │   └── styles/                 # tokens, board, tray, modals, loader, responsive
-├── tests/                      # Vitest-тесты (rules, balance, integrity, audio)
+├── tests/                      # Vitest-тесты (rules, balance, integrity, audio, haptics)
 └── docs/
     ├── README.md               # Навигация и соглашения проекта
     ├── GAME_DESIGN.md          # Правила, баланс, очки, комбо-баннеры и Game Over
