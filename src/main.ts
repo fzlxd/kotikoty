@@ -1498,16 +1498,39 @@ window.addEventListener('touchcancel', () => {
 });
 
 window.addEventListener('blur', () => {
+  audio.suspendForBackground();
   cancelDrag();
   clearPreview();
   fx.clearTrails();
 });
 
+window.addEventListener('focus', () => {
+  if (!document.hidden && !isSplashBlocking()) audio.resumeFromBackground();
+});
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    audio.suspendForBackground();
     cancelDrag();
     clearPreview();
+    fx.clearTrails();
+  } else if (!isSplashBlocking()) {
+    audio.resumeFromBackground();
   }
+});
+
+window.addEventListener('pagehide', () => {
+  audio.suspendForBackground();
+  cancelDrag();
+  clearPreview();
+});
+
+window.addEventListener('pageshow', () => {
+  if (!document.hidden && !isSplashBlocking()) audio.resumeFromBackground();
+});
+
+document.addEventListener('freeze', () => {
+  audio.suspendForBackground();
 });
 
 boardEl.addEventListener('pointermove', (e: PointerEvent) => {

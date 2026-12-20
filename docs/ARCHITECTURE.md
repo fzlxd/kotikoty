@@ -62,7 +62,8 @@ index.html
 - **Эталон громкости:** `public/assets/audio/bgm.mp3` (`-18.42 dBFS` active RMS, `-2.99 dBFS` peak).
 - **DSP-нормализация постановки:** `public/assets/audio/place.wav` нормализован через `ffmpeg` (`volume=14.0dB, alimiter=limit=0.69`) до `-18.29 dBFS` active RMS и `-3.22 dBFS` peak.
 - **SFX-шина:** `sfxPreBus` → `DynamicsCompressorNode(threshold: -6, knee: 4, ratio: 4, attack: 0.002, release: 0.08)` → `sfxMasterGain(sliderToGain(vol))` → `destination`. Все 12 SFX откалиброваны в Chrome `OfflineAudioContext` в диапазон `-19.35 … -18.27 dBFS` active RMS при пиках `<= -2.91 dBFS`.
-- Значение громкости по умолчанию для музыки и звуковых эффектов одинаковое: **`55%`**.
+- **Значение громкости по умолчанию для музыки и звуковых эффектов одинаковое:** **`55%`**.
+- **Автопауза в фоне (`v1.4.5`):** при `visibilitychange` (`hidden`), `blur`, `pagehide` и `freeze` вызывается `audio.suspendForBackground()` (останавливает `bgmSource`, ставит `<audio>` на паузу, вызывает `audioCtx.suspend()` и блокирует отложенные старты/SFX); при `focus`, `pageshow` и возврате вкладки `audio.resumeFromBackground()` мягко возвращает звук, если музыка включена.
 
 ## Управление, Haptics и стек `Escape`
 
