@@ -1,4 +1,4 @@
-# Архитектура (`v1.3.0`)
+# Архитектура (`v1.4.0`)
 
 ## Слои модулей (TypeScript 7 + Vite 8)
 
@@ -97,3 +97,15 @@ index.html
    - Все тестовые фикстуры изолированы строго в `tests/`.
 5. **Готовность к мобильному OTA (`OtaAdapter`):**
    - `updater.ts` принимает адаптер нативных обновлений (`notifyAppReady`, `checkForUpdate`, `applyPendingUpdate`) и экспортирует чистые проверки `isNativeCompatible(currentNative, minNative)` для безопасной совместимости JS-бандла с установленным бинарником iOS/Android.
+
+## Общая онлайн-таблица лидеров и модерация имён (`v1.4.0`)
+
+- **Сервер (`api/leaderboard.ts`, `api/_leaderboardLogic.ts`):** Node.js Vercel Function на Fluid Compute + **Upstash Redis** (`kotikoty-leaderboard`, `fra1`, Free tier):
+  - `kotikoty:lb:zset` — Sorted Set (`score * 1000 + maxCombo`, мгновенный Топ-10 и честный tie-break по комбо);
+  - `kotikoty:lb:profiles` — Hash с профилем (`id`, `tokenHash`, `name`, `score`, `maxCombo`, `avatar`, `updatedAt`);
+  - `GET /api/leaderboard?playerId=<uuid>` и `POST /api/leaderboard` всегда отдаются с `Cache-Control: no-store` и обходятся Service Worker (`if (url.pathname.startsWith('/api/')) return;`).
+  - Наблюдаемость: `@vercel/functions` `metric('leaderboard.read' | 'leaderboard.submit' | 'leaderboard.duration_ms')`.
+- **Клиент (`src/platform/leaderboardApi.ts` + `src/main.ts`):**
+  - У каждого устройства создаётся стабильный `playerId` (UUID v4) и секретный `playerToken` — игроки с одинаковыми никами не перезаписывают друг друга.
+  - Синхронизация запускается при открытии «Таблицы лидеров», на `Game Over`, при новом рекорде (троттлинг `>= 8 с`) и при смене имени/котика. При отсутствии сети игра мгновенно показывает локальный подписанный рейтинг.
+- **Фильтр нецензурной лексики (`src/core/profanity.ts`):** чистый общий модуль для клиента и сервера — маскирование безопасных слов (защита от ложных срабатываний Сканторпа), транслитерация гомоглифов/leetspeak в обе стороны (Cyrillic ↔ Latin), склейка разнесённых букв (`х у й`), схлопывание повторов (`хуууй`) и точная проверка коротких слов.

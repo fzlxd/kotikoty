@@ -48,30 +48,40 @@ export function triggerElementAnim(el: HTMLElement | null, cls: string): void {
   el.classList.add(cls);
 }
 
+export interface RenderLeaderboardOptions {
+  activePlayerId?: string;
+  playerRank?: number | null;
+  playerEntry?: LeaderboardEntry | null;
+}
+
 // Pure DOM construction (textContent only) — 100% immune to XSS
 export function renderLeaderboardList(
   listEl: HTMLElement | null,
   leaderboard: readonly LeaderboardEntry[],
   activePlayerName: string,
+  options: RenderLeaderboardOptions = {},
 ): void {
   if (!listEl) return;
   listEl.replaceChildren();
   if (leaderboard.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'lb-empty';
-    empty.textContent = 'Пока нет записей — сыграй первую партию!';
+    empty.textContent = 'Пока нет рекордов — сыграй первую партию и стань #1!';
     listEl.appendChild(empty);
     return;
   }
 
   const activeKey = sanitizePlayerName(activePlayerName).toLowerCase();
+  const activeId = options.activePlayerId || '';
+  const isEntryMe = (entry: LeaderboardEntry): boolean => {
+    if (activeId && entry.id) return entry.id === activeId;
+    return Boolean(activeKey) && entry.name.toLowerCase() === activeKey;
+  };
   const top = leaderboard.slice(0, 10);
-  const activeIdx = activeKey
-    ? leaderboard.findIndex((item) => item.name.toLowerCase() === activeKey)
-    : -1;
+  const activeIdx = leaderboard.findIndex(isEntryMe);
 
   const buildRow = (entry: LeaderboardEntry, rankNum: number): HTMLLIElement => {
-    const isMe = Boolean(activeKey) && entry.name.toLowerCase() === activeKey;
+    const isMe = isEntryMe(entry);
     const li = document.createElement('li');
     li.className = isMe ? 'lb-row is-me' : 'lb-row';
 
@@ -131,6 +141,18 @@ export function renderLeaderboardList(
     sep.textContent = '•••';
     listEl.appendChild(sep);
     listEl.appendChild(buildRow(leaderboard[activeIdx], activeIdx + 1));
+  } else if (
+    activeIdx === -1 &&
+    options.playerEntry &&
+    typeof options.playerRank === 'number' &&
+    options.playerRank > 10
+  ) {
+    const sep = document.createElement('li');
+    sep.className = 'lb-separator';
+    sep.setAttribute('aria-hidden', 'true');
+    sep.textContent = '•••';
+    listEl.appendChild(sep);
+    listEl.appendChild(buildRow(options.playerEntry, options.playerRank));
   }
 }
 

@@ -18,8 +18,9 @@ npm run cap:sync     # build + npx cap sync (after cap add ios/android)
 ```
 
 ## Architecture Boundaries
-- `src/core/` (`constants`, `rules`, `balance`, `integrity`): **pure game logic only**. Never import DOM APIs, `window`, or Capacitor here.
-- `src/platform/` (`storage`, `nativeBridge`, `updater`): Web ↔ Native boundary. All persistence, sanitization, haptics, and seamless update lifecycle go through here.
+- `src/core/` (`constants`, `rules`, `balance`, `integrity`, `profanity`): **pure game logic only**. Never import DOM APIs, `window`, or Capacitor here (`profanity.ts` is shared between client and `api/`).
+- `api/` (`leaderboard.ts`, `_leaderboardLogic.ts`): Node.js Vercel Functions backed by Upstash Redis (`KV_REST_API_URL` / `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_*`). Underscore-prefixed helpers are not HTTP routes.
+- `src/platform/` (`storage`, `nativeBridge`, `updater`, `leaderboardApi`): Web ↔ Native boundary. All persistence, sanitization, haptics, global API sync, and seamless update lifecycle go through here.
 - `src/engine/` (`audio`, `fx`, `preloader`): media, dual-canvas soap bubbles/particles, and weighted preloader.
 - `src/ui/renderer.ts`: DOM construction via `createElement` + `textContent` only.
 - `public/`: static assets loaded with relative `./` paths (`./assets/...`, `./icons/...`, `./manifest.webmanifest`). Do NOT place runtime files in root `assets/`.

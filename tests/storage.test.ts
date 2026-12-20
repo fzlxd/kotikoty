@@ -4,10 +4,13 @@ import { STORAGE_KEYS } from '../src/core/constants';
 import { wrapSignedPayload } from '../src/core/integrity';
 import {
   getLeaderboardEntry,
+  getOrCreatePlayerCredentials,
   getPlayerRank,
   loadLeaderboard,
   loadPlayerAvatar,
+  loadPlayerName,
   savePlayerAvatar,
+  savePlayerName,
   upsertPlayerScore,
 } from '../src/platform/storage';
 
@@ -130,5 +133,18 @@ describe('real-only leaderboard storage & legacy migration', () => {
 
     list = upsertPlayerScore(list, 'Тамерлан', 300, 2, 3).leaderboard;
     expect(getLeaderboardEntry(list, 'Тамерлан')?.avatar).toBe(3);
+  });
+
+  it('creates stable UUID v4 player credentials and clears profane stored names', () => {
+    const creds1 = getOrCreatePlayerCredentials();
+    const creds2 = getOrCreatePlayerCredentials();
+    expect(creds1).toEqual(creds2);
+    expect(creds1.playerId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    expect(creds1.playerToken.length).toBeGreaterThanOrEqual(32);
+
+    savePlayerName('хуй');
+    expect(loadPlayerName()).toBe('');
+    savePlayerName('Классика');
+    expect(loadPlayerName()).toBe('Классика');
   });
 });

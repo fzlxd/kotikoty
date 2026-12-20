@@ -43,7 +43,7 @@
    - Соберите подписанный **AAB** (`Build -> Generate Signed Bundle / APK`) и загрузите в **Google Play Console**.
 
 ## Рекомендации для будущих релизов
-- **Глобальный онлайн-лидерборд и облачные сейвы:** вынести `storage.ts` за интерфейс репозитория и подключить серверный API (например, Supabase/Firebase/Vercel Functions) с серверной валидацией очков и Game Center / Play Games Services.
+- **Глобальный онлайн-лидерборд (уже подключён в `v1.4.0`):** нативные сборки Capacitor автоматически обращаются к `https://kotikoty.vercel.app/api/leaderboard` (`CORS` разрешает `capacitor://localhost` и `https://localhost`). При желании позже можно дополнительно связать рекорды с Game Center / Play Games Services.
 - **Оплата и реклама (если понадобятся):** использовать только нативные SDK-плагины сторов (например, RevenueCat / официальный AdMob Capacitor plugin), никогда не использовать веб-чекаут для цифровых товаров.
 - **Бесшовные OTA-обновления (рекомендуемая схема):** подключить `@capgo/capacitor-updater` (или Capawesome Live Update) через готовый интерфейс `OtaAdapter` в `src/platform/updater.ts`:
   1. При старте обязательно вызывать `notifyAppReady()` — если новый бандл упадёт при запуске, плагин автоматически откатит игру на предыдущую рабочую версию.

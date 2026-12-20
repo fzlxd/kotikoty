@@ -60,10 +60,18 @@ export interface CelebrationResult {
 }
 
 export interface LeaderboardEntry {
+  id?: string;
   name: string;
   score: number;
   maxCombo: number;
   avatar: number;
+}
+
+export interface GlobalLeaderboardResponse {
+  top: LeaderboardEntry[];
+  playerRank: number | null;
+  playerEntry: LeaderboardEntry | null;
+  totalPlayers: number;
 }
 
 export interface ReleaseManifest {

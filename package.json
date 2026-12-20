@@ -1,6 +1,6 @@
 {
   "name": "kotikoty",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,10 +17,13 @@
     "@capacitor/core": "^9.2.0",
     "@capacitor/haptics": "^9.0.0",
     "@capacitor/splash-screen": "^9.0.2",
-    "@capacitor/status-bar": "^9.0.2"
+    "@capacitor/status-bar": "^9.0.2",
+    "@upstash/redis": "^1.41.1",
+    "@vercel/functions": "^4.0.5"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.0",
+    "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

@@ -5,7 +5,7 @@ import './styles/modals.css';
 import './styles/loader.css';
 import './styles/responsive.css';
 
-import type { BoardMetrics, Grid, GridCoord, LeaderboardEntry, ModalReturnTarget, NameModalMode, TrayPiece } from './types/game';
+import type { BoardMetrics, GlobalLeaderboardResponse, Grid, GridCoord, LeaderboardEntry, ModalReturnTarget, NameModalMode, TrayPiece } from './types/game';
 import {
   ALL_CLEAR_BONUS,
   CAT_PALETTES,
@@ -27,9 +27,11 @@ import {
 } from './core/rules';
 import { generateBalancedTray } from './core/balance';
 import { createRunLedger } from './core/integrity';
+import { containsProfanity } from './core/profanity';
 import {
   clamp01,
   getLeaderboardEntry,
+  getOrCreatePlayerCredentials,
   getPlayerRank,
   loadAudioSettings,
   loadBestScore,
@@ -46,6 +48,7 @@ import {
   saveSfxVolume,
   upsertPlayerScore,
 } from './platform/storage';
+import { fetchGlobalLeaderboard, submitGlobalScore } from './platform/leaderboardApi';
 import { Capacitor } from '@capacitor/core';
 import { createNativeBridge } from './platform/nativeBridge';
 import { createAppUpdater } from './platform/updater';
@@ -136,6 +139,7 @@ const leaderboardDoneBtn = document.getElementById('leaderboard-done-btn');
 const leaderboardPlayerNameEl = document.getElementById('leaderboard-player-name');
 const leaderboardPlayerAvatarEl = document.getElementById('leaderboard-player-avatar');
 const changeNameBtn = document.getElementById('change-name-btn');
+const leaderboardStatusEl = document.getElementById('leaderboard-status');
 const leaderboardListEl = document.getElementById('leaderboard-list');
 const bgmAudio = document.getElementById('bgm-audio') as HTMLAudioElement | null;
 const loaderScreen = document.getElementById('loader-screen');
@@ -231,6 +235,10 @@ const fx = createFxManager({
   isSplashBlocking,
   isDragging: () => Boolean(dragState),
 });
+
+const playerCreds = getOrCreatePlayerCredentials();
+let globalSnapshot: GlobalLeaderboardResponse | null = null;
+let lastGlobalSubmitAt = 0;
 
 let leaderboard: LeaderboardEntry[] = loadLeaderboard();
 let playerName = loadPlayerName();
@@ -625,6 +633,87 @@ function stripCellClearVars(cell: HTMLElement): void {
   cell.style.removeProperty('--shine-delay');
 }
 
+function renderCurrentLeaderboard(): void {
+  if (globalSnapshot) {
+    renderLeaderboardList(leaderboardListEl, globalSnapshot.top, playerName, {
+      activePlayerId: playerCreds.playerId,
+      playerRank: globalSnapshot.playerRank,
+      playerEntry: globalSnapshot.playerEntry,
+    });
+  } else {
+    renderLeaderboardList(leaderboardListEl, leaderboard, playerName);
+  }
+}
+
+function setLeaderboardStatus(text: string): void {
+  if (leaderboardStatusEl) leaderboardStatusEl.textContent = text;
+}
+
+async function syncGlobalLeaderboard({
+  submit = false,
+  scoreOverride,
+  comboOverride,
+  updateModal = false,
+  forceSubmit = false,
+}: {
+  submit?: boolean;
+  scoreOverride?: number;
+  comboOverride?: number;
+  updateModal?: boolean;
+  forceSubmit?: boolean;
+} = {}): Promise<void> {
+  const isNative = Capacitor.isNativePlatform();
+  const targetScore = scoreOverride ?? Math.max(bestScore, score);
+  const targetCombo = comboOverride ?? maxComboThisRun;
+  const shouldSubmit =
+    submit &&
+    Boolean(playerName) &&
+    (targetScore > 0 || Boolean(globalSnapshot?.playerEntry));
+
+  if (shouldSubmit && !forceSubmit && Date.now() - lastGlobalSubmitAt < 8000) {
+    return;
+  }
+
+  let res: GlobalLeaderboardResponse | null = null;
+  if (shouldSubmit) {
+    lastGlobalSubmitAt = Date.now();
+    res = await submitGlobalScore(
+      {
+        playerId: playerCreds.playerId,
+        playerToken: playerCreds.playerToken,
+        name: playerName,
+        score: targetScore,
+        maxCombo: targetCombo,
+        avatar: playerAvatar,
+      },
+      isNative,
+    );
+  } else {
+    res = await fetchGlobalLeaderboard(playerCreds.playerId, isNative);
+  }
+
+  if (res) {
+    globalSnapshot = res;
+    setLeaderboardStatus(
+      res.totalPlayers > 0
+        ? `Общий рейтинг · Топ-10 · Игроков: ${res.totalPlayers}`
+        : 'Общий рейтинг · Топ-10',
+    );
+    if (finalRankEl && isGameOver) {
+      const rank = res.playerRank ?? (playerName ? getPlayerRank(leaderboard, playerName) : null);
+      finalRankEl.textContent = rank ? `#${rank}` : '—';
+    }
+  } else if (!globalSnapshot) {
+    setLeaderboardStatus('Локальный рейтинг (нет сети)');
+  } else {
+    setLeaderboardStatus('Показан сохранённый Топ-10 (нет сети)');
+  }
+
+  if (updateModal || (leaderboardModal && !leaderboardModal.classList.contains('hidden'))) {
+    renderCurrentLeaderboard();
+  }
+}
+
 function commitScoreIncrease({ suppressNewRecordBanner = false }: { suppressNewRecordBanner?: boolean } = {}): void {
   score = runLedger.getStats().totalScore;
   triggerElementAnim(scorePillEl, 'score-bump');
@@ -635,6 +724,11 @@ function commitScoreIncrease({ suppressNewRecordBanner = false }: { suppressNewR
     if (playerName) {
       const res = upsertPlayerScore(leaderboard, playerName, bestScore, maxComboThisRun, playerAvatar);
       leaderboard = res.leaderboard;
+      void syncGlobalLeaderboard({
+        submit: true,
+        scoreOverride: bestScore,
+        comboOverride: maxComboThisRun,
+      });
     }
     if (initialBestAtRunStart > 0 && !beatBestToastShown) {
       beatBestToastShown = true;
@@ -874,6 +968,12 @@ function triggerGameOver(): void {
   if (playerName) {
     const res = upsertPlayerScore(leaderboard, playerName, Math.max(bestScore, stats.totalScore), stats.maxCombo, playerAvatar);
     leaderboard = res.leaderboard;
+    void syncGlobalLeaderboard({
+      submit: true,
+      scoreOverride: Math.max(bestScore, stats.totalScore),
+      comboOverride: stats.maxCombo,
+      forceSubmit: true,
+    });
   }
   audio.sfx.gameOver();
   nativeBridge.hapticGameOver();
@@ -882,7 +982,7 @@ function triggerGameOver(): void {
   if (finalLinesEl) finalLinesEl.textContent = String(stats.linesCleared);
   if (finalComboEl) finalComboEl.textContent = `×${stats.maxCombo}`;
   if (finalRankEl) {
-    const rank = playerName ? getPlayerRank(leaderboard, playerName) : null;
+    const rank = globalSnapshot?.playerRank ?? (playerName ? getPlayerRank(leaderboard, playerName) : null);
     finalRankEl.textContent = rank ? `#${rank}` : '—';
   }
   newBestBadge.classList.toggle('hidden', !(beatBestThisRun && stats.totalScore > 0));
@@ -1200,7 +1300,23 @@ function submitPlayerName(): void {
   if (!clean) {
     audio.sfx.invalid();
     nativeBridge.hapticInvalid();
-    if (nameErrorEl) nameErrorEl.classList.remove('hidden');
+    if (nameErrorEl) {
+      nameErrorEl.textContent = 'Введи имя (хотя бы 1 символ)';
+      nameErrorEl.classList.remove('hidden');
+    }
+    if (playerNameInput) {
+      triggerElementAnim(playerNameInput, 'shake');
+      playerNameInput.focus();
+    }
+    return;
+  }
+  if (containsProfanity(clean)) {
+    audio.sfx.invalid();
+    nativeBridge.hapticInvalid();
+    if (nameErrorEl) {
+      nameErrorEl.textContent = 'Недопустимое имя — выбери другое, без нецензурных слов';
+      nameErrorEl.classList.remove('hidden');
+    }
     if (playerNameInput) {
       triggerElementAnim(playerNameInput, 'shake');
       playerNameInput.focus();
@@ -1231,12 +1347,23 @@ function submitPlayerName(): void {
   syncPlayerNameLabels();
   updateHud(true);
 
+  if (bestScore > 0 || globalSnapshot?.playerEntry) {
+    void syncGlobalLeaderboard({
+      submit: true,
+      scoreOverride: bestScore,
+      comboOverride: maxComboThisRun,
+      updateModal: nameModalReturnTo === 'leaderboard',
+      forceSubmit: true,
+    });
+  }
+
   audio.sfx.select();
   nativeBridge.hapticPick();
   if (nameModal) nameModal.classList.add('hidden');
 
   if (nameModalReturnTo === 'leaderboard') {
-    renderLeaderboardList(leaderboardListEl, leaderboard, playerName);
+    setLeaderboardStatus('Обновляем Топ-10…');
+    renderCurrentLeaderboard();
     if (leaderboardModal) leaderboardModal.classList.remove('hidden');
   } else if (nameModalReturnTo === 'settings') {
     settingsModal.classList.remove('hidden');
@@ -1271,8 +1398,16 @@ function openLeaderboard(returnTo: ModalReturnTarget = null): void {
     leaderboard = res.leaderboard;
   }
   syncPlayerNameLabels();
-  renderLeaderboardList(leaderboardListEl, leaderboard, playerName);
+  setLeaderboardStatus('Обновляем Топ-10…');
+  renderCurrentLeaderboard();
   leaderboardModal.classList.remove('hidden');
+  void syncGlobalLeaderboard({
+    submit: Boolean(playerName && (Math.max(bestScore, score) > 0 || globalSnapshot?.playerEntry)),
+    scoreOverride: Math.max(bestScore, score),
+    comboOverride: maxComboThisRun,
+    updateModal: true,
+    forceSubmit: true,
+  });
 }
 
 function closeLeaderboard(): void {

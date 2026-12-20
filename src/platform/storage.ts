@@ -15,6 +15,7 @@ import {
   unwrapSignedPayload,
   wrapSignedPayload,
 } from '../core/integrity';
+import { containsProfanity } from '../core/profanity';
 
 export function clamp01(val: number): number {
   return Math.max(0, Math.min(1, Number.isFinite(val) ? val : 0));
@@ -200,7 +201,8 @@ export function saveBestScore(value: number): number {
 }
 
 export function loadPlayerName(): string {
-  return sanitizePlayerName(readStorageString(STORAGE_KEYS.PLAYER_NAME, ''));
+  const clean = sanitizePlayerName(readStorageString(STORAGE_KEYS.PLAYER_NAME, ''));
+  return containsProfanity(clean) ? '' : clean;
 }
 
 export function savePlayerName(name: string): string {
@@ -222,6 +224,49 @@ export function savePlayerAvatar(avatarIndex: number): number {
   const safe = isValidAvatarIndex(avatarIndex) ? avatarIndex : 4;
   writeStorageString(STORAGE_KEYS.PLAYER_AVATAR, safe);
   return safe;
+}
+
+const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PLAYER_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+
+function generateUuidV4(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function generateSecretToken(): string {
+  const bytes = new Uint8Array(24);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 24; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function getOrCreatePlayerCredentials(): { playerId: string; playerToken: string } {
+  let playerId = readStorageString(STORAGE_KEYS.PLAYER_ID, '');
+  if (!UUID_V4_RE.test(playerId)) {
+    playerId = generateUuidV4();
+    writeStorageString(STORAGE_KEYS.PLAYER_ID, playerId);
+  }
+  let playerToken = readStorageString(STORAGE_KEYS.PLAYER_TOKEN, '');
+  if (!PLAYER_TOKEN_RE.test(playerToken)) {
+    playerToken = generateSecretToken();
+    writeStorageString(STORAGE_KEYS.PLAYER_TOKEN, playerToken);
+  }
+  return { playerId: playerId.toLowerCase(), playerToken };
 }
 
 export function getLeaderboardEntry(leaderboard: readonly LeaderboardEntry[], name: string): LeaderboardEntry | null {
