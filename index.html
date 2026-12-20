@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>kotikoty</title>
+  <link rel="stylesheet" href="src/styles/tokens.css?v=4" />
+  <link rel="stylesheet" href="src/styles/board.css?v=4" />
+  <link rel="stylesheet" href="src/styles/tray.css?v=4" />
+  <link rel="stylesheet" href="src/styles/modals.css?v=4" />
+  <link rel="stylesheet" href="src/styles/loader.css?v=4" />
+  <link rel="stylesheet" href="src/styles/responsive.css?v=4" />
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+  </div>
+
+  <div id="loader-screen" class="loader-screen" role="status" aria-live="polite" aria-label="Загрузка игры kotikoty">
+    <div class="loader-hero">
+      <div class="loader-icon-wrap">
+        <span class="loader-star star-1" aria-hidden="true">✦</span>
+        <span class="loader-star star-2" aria-hidden="true">✦</span>
+        <span class="loader-star star-3" aria-hidden="true">•</span>
+        <div class="loader-icon-badge">
+          <img class="loader-icon-cat" src="assets/images/cats/cat-lavender.png?v=cartoon" alt="kotikoty" draggable="false" />
+        </div>
+      </div>
+      <div class="loader-logo">kotikoty</div>
+    </div>
+
+    <div class="loader-bottom">
+      <div id="loader-track-wrap" class="loader-track-wrap">
+        <div class="runner-heart" aria-hidden="true">
+          <svg viewBox="0 0 28 24">
+            <path d="M14 22S2 14.4 2 6.9C2 3.2 4.8 1 8.1 1c2.1 0 4 1.1 5.1 2.8h1.6C15.9 2.1 17.8 1 19.9 1 23.2 1 26 3.2 26 6.9 26 14.4 14 22 14 22z" fill="url(#heartGrad)" />
+            <defs>
+              <linearGradient id="heartGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#c395ff" />
+                <stop offset="100%" stop-color="#64c4ff" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <svg id="runner-left" class="runner-cat runner-left" viewBox="0 0 64 48" aria-hidden="true">
+          <g class="cat-rig">
+            <path class="cat-tail" d="M14 28C6 25 4 16 10 11" stroke="#a684f2" stroke-width="5.2" stroke-linecap="round" fill="none" />
+            <g class="leg-back">
+              <ellipse cx="19" cy="36" rx="4.2" ry="6.2" fill="#926de0" />
+            </g>
+            <g class="leg-front">
+              <ellipse cx="36" cy="36" rx="4.2" ry="6.2" fill="#926de0" />
+            </g>
+            <g class="cat-body">
+              <ellipse cx="27" cy="28" rx="14" ry="9.5" fill="#bc9ffa" />
+              <ellipse cx="28" cy="31" rx="9" ry="5" fill="#dfd0ff" opacity="0.7" />
+              <g class="leg-back-front">
+                <ellipse cx="22" cy="37" rx="4.2" ry="6.2" fill="#b494f5" />
+              </g>
+              <g class="leg-front-front">
+                <ellipse cx="39" cy="36" rx="4.2" ry="6.2" fill="#b494f5" />
+              </g>
+              <circle cx="43" cy="20" r="10.8" fill="#c7b0ff" />
+              <path d="M35 14L33 4l8 6z" fill="#a684f2" />
+              <path d="M45 11l7-6 1 10z" fill="#a684f2" />
+              <path d="M36 12.5L35 7l4.5 3.6z" fill="#f7bdd8" />
+              <path d="M46.5 10.8L50.5 7l.6 5.4z" fill="#f7bdd8" />
+              <circle cx="46.5" cy="19.5" r="2.2" fill="#3a286e" />
+              <circle cx="47.2" cy="18.7" r="0.85" fill="#ffffff" />
+              <ellipse cx="42.5" cy="22.8" rx="2.6" ry="1.5" fill="#f5a8cb" opacity="0.75" />
+              <path d="M51 21.8l2-1.2-0.3 2.3z" fill="#f299c2" />
+              <path d="M49 23.6c1.5 1.8 3.6 1.8 4.4 0.4" stroke="#5b419e" stroke-width="1.3" stroke-linecap="round" fill="none" />
+            </g>
+          </g>
+        </svg>
+
+        <svg id="runner-right" class="runner-cat runner-right" viewBox="0 0 64 48" aria-hidden="true">
+          <g class="cat-rig">
+            <path class="cat-tail" d="M14 28C6 25 4 16 10 11" stroke="#56a9e3" stroke-width="5.2" stroke-linecap="round" fill="none" />
+            <g class="leg-back">
+              <ellipse cx="19" cy="36" rx="4.2" ry="6.2" fill="#4696cf" />
+            </g>
+            <g class="leg-front">
+              <ellipse cx="36" cy="36" rx="4.2" ry="6.2" fill="#4696cf" />
+            </g>
+            <g class="cat-body">
+              <ellipse cx="27" cy="28" rx="14" ry="9.5" fill="#7ec9f7" />
+              <ellipse cx="28" cy="31" rx="9" ry="5" fill="#ccecff" opacity="0.72" />
+              <g class="leg-back-front">
+                <ellipse cx="22" cy="37" rx="4.2" ry="6.2" fill="#72c1f2" />
+              </g>
+              <g class="leg-front-front">
+                <ellipse cx="39" cy="36" rx="4.2" ry="6.2" fill="#72c1f2" />
+              </g>
+              <circle cx="43" cy="20" r="10.8" fill="#8fd3fa" />
+              <path d="M35 14L33 4l8 6z" fill="#56a9e3" />
+              <path d="M45 11l7-6 1 10z" fill="#56a9e3" />
+              <path d="M36 12.5L35 7l4.5 3.6z" fill="#f7bdd8" />
+              <path d="M46.5 10.8L50.5 7l.6 5.4z" fill="#f7bdd8" />
+              <circle cx="46.5" cy="19.5" r="2.2" fill="#1d4968" />
+              <circle cx="47.2" cy="18.7" r="0.85" fill="#ffffff" />
+              <ellipse cx="42.5" cy="22.8" rx="2.6" ry="1.5" fill="#f5a8cb" opacity="0.75" />
+              <path d="M51 21.8l2-1.2-0.3 2.3z" fill="#f299c2" />
+              <path d="M49 23.6c1.5 1.8 3.6 1.8 4.4 0.4" stroke="#235b82" stroke-width="1.3" stroke-linecap="round" fill="none" />
+            </g>
+          </g>
+        </svg>
+
+        <div class="loader-track">
+          <div id="loader-fill-left" class="loader-fill loader-fill-left"></div>
+          <div id="loader-fill-right" class="loader-fill loader-fill-right"></div>
+        </div>
+      </div>
+
+      <div class="loader-meta">
+        <span id="loader-status" class="loader-status">Загрузка котиков…</span>
+        <span id="loader-pct" class="loader-pct">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <main class="app-shell">
+    <header class="hud">
+      <div class="brand">
+        <div class="brand-row">
+          <h1 class="brand-title">kotikoty</h1>
+        </div>
+      </div>
+
+      <div class="scores">
+        <div class="score-pill">
+          <span class="score-label">Счёт</span>
+          <span id="score-value" class="score-num">0</span>
+        </div>
+        <div class="score-pill score-pill-best">
+          <span class="score-label">
+            <svg class="crown-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 18L2 8l5.5 4L12 5l4.5 7L22 8l-1 10H3zm1 2h16v2H4v-2z" fill="currentColor" />
+            </svg>
+            Рекорд
+          </span>
+          <span id="best-value" class="score-num">0</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="leaderboard-btn" class="icon-btn" type="button" aria-label="Таблица лидеров" title="Таблица лидеров" aria-haspopup="dialog" aria-controls="leaderboard-modal">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            <path d="M7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+          </svg>
+        </button>
+        <button id="settings-btn" class="icon-btn" type="button" aria-label="Настройки" title="Настройки" aria-haspopup="dialog" aria-controls="settings-modal">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 15a3 3 0 100-6 3 3 0 000 6z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+          </svg>
+        </button>
+        <button id="restart-btn" class="icon-btn" type="button" aria-label="Новая игра" title="Новая игра">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 12a8 8 0 11-2.34-5.66L20 8.5M20 4v4.5h-4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="combo-bar" class="combo-bar" aria-live="polite">
+      <span id="combo-text" class="combo-text">Комбо ×1</span>
+      <div class="combo-pips" aria-hidden="true">
+        <span class="combo-pip"></span>
+        <span class="combo-pip"></span>
+        <span class="combo-pip"></span>
+      </div>
+    </div>
+
+    <section class="board-stage" aria-label="Игровое поле 8 на 8">
+      <div class="board-frame">
+        <div id="board" class="board" role="grid" aria-label="Игровое поле kotikoty"></div>
+        <canvas id="fx-canvas" aria-hidden="true"></canvas>
+        <div id="callouts-layer" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <section id="tray" class="tray" aria-label="Доступные фигуры">
+      <div class="tray-slot" data-slot="0"></div>
+      <div class="tray-slot" data-slot="1"></div>
+      <div class="tray-slot" data-slot="2"></div>
+    </section>
+
+    <p class="tray-hint">Перетащите или нажмите на котиков, затем выберите клетку на поле</p>
+  </main>
+
+  <div id="drag-layer" aria-hidden="true"></div>
+  <div id="banner-layer" aria-live="polite"></div>
+  <canvas id="bubble-canvas" aria-hidden="true"></canvas>
+
+  <div id="gameover-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+    <div class="modal-card">
+      <div class="modal-cat" id="gameover-cat" aria-hidden="true"></div>
+      <h2 id="gameover-title" class="modal-title">Ходов больше нет</h2>
+      <div id="new-best-badge" class="new-best-badge hidden">Новый рекорд!</div>
+
+      <div class="modal-scores">
+        <div class="modal-score-box">
+          <span class="modal-score-label">Счёт</span>
+          <span id="final-score" class="modal-score-value">0</span>
+        </div>
+        <div class="modal-score-box">
+          <span class="modal-score-label">Рекорд</span>
+          <span id="final-best" class="modal-score-value">0</span>
+        </div>
+      </div>
+
+      <div class="modal-stats-row">
+        <div class="modal-stat-chip">
+          <span class="modal-stat-label">Линий</span>
+          <span id="final-lines" class="modal-stat-val">0</span>
+        </div>
+        <div class="modal-stat-chip">
+          <span class="modal-stat-label">Комбо</span>
+          <span id="final-combo" class="modal-stat-val">×0</span>
+        </div>
+        <div class="modal-stat-chip">
+          <span class="modal-stat-label">Место</span>
+          <span id="final-rank" class="modal-stat-val">—</span>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="play-again-btn" class="primary-btn" type="button">Играть снова</button>
+        <button id="gameover-leaderboard-btn" class="secondary-btn" type="button">Таблица лидеров</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="name-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="name-modal-title">
+    <div class="modal-card name-card">
+      <button id="close-name-btn" class="icon-btn modal-corner-close hidden" type="button" aria-label="Закрыть" title="Закрыть">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+        </svg>
+      </button>
+      <div class="modal-cat" id="name-modal-cat" aria-hidden="true"></div>
+      <h2 id="name-modal-title" class="modal-title">Добро пожаловать!</h2>
+      <p id="name-modal-subtitle" class="modal-subtitle">Напиши своё имя, чтобы сохранять рекорды в таблице лидеров</p>
+
+      <form id="name-form" class="name-form" novalidate>
+        <div class="name-input-row">
+          <input id="player-name-input" class="name-input" type="text" maxlength="18" autocomplete="nickname" placeholder="Например, Мурзик" aria-label="Имя игрока" />
+          <button id="random-name-btn" class="icon-btn random-name-btn" type="button" title="Случайное имя" aria-label="Случайное имя">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="4" stroke="currentColor" stroke-width="2" fill="none" />
+              <circle cx="9" cy="9" r="1.4" fill="currentColor" />
+              <circle cx="15" cy="9" r="1.4" fill="currentColor" />
+              <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+              <circle cx="9" cy="15" r="1.4" fill="currentColor" />
+              <circle cx="15" cy="15" r="1.4" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+        <p id="name-error" class="name-error hidden" role="alert">Введи имя (хотя бы 1 символ)</p>
+        <button id="name-submit-btn" class="primary-btn" type="submit">Начать игру</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="leaderboard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title">
+    <div class="modal-card leaderboard-card">
+      <div class="settings-top">
+        <h2 id="leaderboard-title" class="modal-title">Таблица лидеров</h2>
+        <button id="close-leaderboard-btn" class="icon-btn settings-close-btn" type="button" aria-label="Закрыть" title="Закрыть">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="player-banner">
+        <div class="player-banner-info">
+          <span class="player-banner-label">Вы играете как</span>
+          <span id="leaderboard-player-name" class="player-banner-name">Котик</span>
+        </div>
+        <button id="change-name-btn" class="mini-text-btn" type="button">Сменить имя</button>
+      </div>
+
+      <ol id="leaderboard-list" class="leaderboard-list" aria-label="Рейтинг игроков"></ol>
+
+      <button id="leaderboard-done-btn" class="primary-btn" type="button">Закрыть</button>
+    </div>
+  </div>
+
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card settings-card">
+      <div class="settings-top">
+        <h2 id="settings-title" class="modal-title">Настройки</h2>
+        <button id="close-settings-btn" class="icon-btn settings-close-btn" type="button" aria-label="Закрыть" title="Закрыть">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="setting-player-row">
+        <div class="player-banner-info">
+          <span class="player-banner-label">Игрок</span>
+          <span id="settings-player-name" class="player-banner-name">Котик</span>
+        </div>
+        <button id="settings-rename-btn" class="mini-text-btn" type="button">Сменить имя</button>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-label-row">
+          <label for="music-slider" class="setting-label">Музыка</label>
+          <span id="music-pct" class="setting-pct">55%</span>
+        </div>
+        <div class="setting-control">
+          <button id="music-mute-btn" class="icon-btn mute-mini-btn" type="button" aria-label="Выключить музыку" aria-pressed="false">
+            <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 18V6l11-2v12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+              <circle cx="6.5" cy="18" r="2.5" stroke="currentColor" stroke-width="2" fill="none" />
+              <circle cx="17.5" cy="16" r="2.5" stroke="currentColor" stroke-width="2" fill="none" />
+            </svg>
+            <svg class="icon-off hidden" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 18V6l11-2v12M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            </svg>
+          </button>
+          <input id="music-slider" class="volume-slider" type="range" min="0" max="100" step="1" value="55" aria-label="Громкость музыки" />
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-label-row">
+          <label for="sfx-slider" class="setting-label">Звуковые эффекты</label>
+          <span id="sfx-pct" class="setting-pct">85%</span>
+        </div>
+        <div class="setting-control">
+          <button id="sfx-mute-btn" class="icon-btn mute-mini-btn" type="button" aria-label="Выключить звуковые эффекты" aria-pressed="false">
+            <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M11 5L6 9H3v6h3l5 4V5zm4.5 3.5a5 5 0 010 7m2.8-9.8a9 9 0 010 12.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            </svg>
+            <svg class="icon-off hidden" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M11 5L6 9H3v6h3l5 4V5zm5 4l5 6m0-6l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            </svg>
+          </button>
+          <input id="sfx-slider" class="volume-slider" type="range" min="0" max="100" step="1" value="85" aria-label="Громкость звуковых эффектов" />
+        </div>
+      </div>
+
+      <button id="settings-done-btn" class="primary-btn" type="button">Готово</button>
+    </div>
+  </div>
+
+  <audio id="bgm-audio" src="assets/audio/bgm.mp3" loop preload="none"></audio>
+  <script type="module" src="src/js/main.js?v=4"></script>
+</body>
+</html>

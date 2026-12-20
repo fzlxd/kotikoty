@@ -1,0 +1,1304 @@
+import {
+  ALL_CLEAR_BONUS,
+  COMBO_GRACE_MOVES,
+  GRID_SIZE,
+  RANDOM_CAT_NAMES,
+  TOP_BANNERS,
+} from './constants.js';
+import {
+  canFitAnywhere,
+  canPlace,
+  computeClearGroups,
+  createEmptyGrid,
+  getFullLines,
+  getPreviewClears,
+  resolveCelebration,
+} from './rules.js';
+import { generateBalancedTray } from './balance.js';
+import { createRunLedger } from './integrity.js';
+import {
+  clamp01,
+  getLeaderboardEntry,
+  getPlayerRank,
+  loadAudioSettings,
+  loadBestScore,
+  loadLeaderboard,
+  loadPlayerName,
+  sanitizePlayerName,
+  saveBestScore,
+  saveMusicVolume,
+  savePlayerName,
+  saveSfxVolume,
+  upsertPlayerScore,
+} from './storage.js';
+import { createAudioManager } from './audio.js';
+import { createFxManager } from './fx.js';
+import {
+  createCatTileElement,
+  createScoreAnimator,
+  renderLeaderboardList,
+  showCenterCallout,
+  showTopBanner,
+  triggerElementAnim,
+} from './ui.js';
+import { runSplashPreloader } from './preloader.js';
+
+// DOM References
+const boardFrameEl = document.querySelector('.board-frame');
+const boardEl = document.getElementById('board');
+const traySlotEls = Array.from(document.querySelectorAll('.tray-slot'));
+const scoreEl = document.getElementById('score-value');
+const bestEl = document.getElementById('best-value');
+const scorePillEl = scoreEl ? scoreEl.closest('.score-pill') : null;
+const bestPillEl = bestEl ? bestEl.closest('.score-pill') : null;
+const comboBarEl = document.getElementById('combo-bar');
+const comboTextEl = document.getElementById('combo-text');
+const comboPipEls = Array.from(document.querySelectorAll('.combo-pip'));
+const leaderboardBtn = document.getElementById('leaderboard-btn');
+const settingsBtn = document.getElementById('settings-btn');
+const settingsModal = document.getElementById('settings-modal');
+const closeSettingsBtn = document.getElementById('close-settings-btn');
+const settingsDoneBtn = document.getElementById('settings-done-btn');
+const settingsPlayerNameEl = document.getElementById('settings-player-name');
+const settingsRenameBtn = document.getElementById('settings-rename-btn');
+const musicSlider = document.getElementById('music-slider');
+const musicPctEl = document.getElementById('music-pct');
+const musicMuteBtn = document.getElementById('music-mute-btn');
+const sfxSlider = document.getElementById('sfx-slider');
+const sfxPctEl = document.getElementById('sfx-pct');
+const sfxMuteBtn = document.getElementById('sfx-mute-btn');
+const restartBtn = document.getElementById('restart-btn');
+const dragLayerEl = document.getElementById('drag-layer');
+const bannerLayerEl = document.getElementById('banner-layer');
+const bubbleCanvas = document.getElementById('bubble-canvas');
+const calloutsLayerEl = document.getElementById('callouts-layer');
+const fxCanvas = document.getElementById('fx-canvas');
+const gameoverModal = document.getElementById('gameover-modal');
+const gameoverCatEl = document.getElementById('gameover-cat');
+const newBestBadge = document.getElementById('new-best-badge');
+const finalScoreEl = document.getElementById('final-score');
+const finalBestEl = document.getElementById('final-best');
+const finalLinesEl = document.getElementById('final-lines');
+const finalComboEl = document.getElementById('final-combo');
+const finalRankEl = document.getElementById('final-rank');
+const playAgainBtn = document.getElementById('play-again-btn');
+const gameoverLeaderboardBtn = document.getElementById('gameover-leaderboard-btn');
+const nameModal = document.getElementById('name-modal');
+const nameModalCatEl = document.getElementById('name-modal-cat');
+const nameModalTitleEl = document.getElementById('name-modal-title');
+const nameModalSubtitleEl = document.getElementById('name-modal-subtitle');
+const closeNameBtn = document.getElementById('close-name-btn');
+const nameForm = document.getElementById('name-form');
+const playerNameInput = document.getElementById('player-name-input');
+const randomNameBtn = document.getElementById('random-name-btn');
+const nameErrorEl = document.getElementById('name-error');
+const nameSubmitBtn = document.getElementById('name-submit-btn');
+const leaderboardModal = document.getElementById('leaderboard-modal');
+const closeLeaderboardBtn = document.getElementById('close-leaderboard-btn');
+const leaderboardDoneBtn = document.getElementById('leaderboard-done-btn');
+const leaderboardPlayerNameEl = document.getElementById('leaderboard-player-name');
+const changeNameBtn = document.getElementById('change-name-btn');
+const leaderboardListEl = document.getElementById('leaderboard-list');
+const bgmAudio = document.getElementById('bgm-audio');
+const loaderScreen = document.getElementById('loader-screen');
+const loaderTrackWrap = document.getElementById('loader-track-wrap');
+const loaderFillLeft = document.getElementById('loader-fill-left');
+const loaderFillRight = document.getElementById('loader-fill-right');
+const loaderStatusEl = document.getElementById('loader-status');
+const loaderPctEl = document.getElementById('loader-pct');
+
+if (bgmAudio) {
+  bgmAudio.loop = true;
+  bgmAudio.volume = 0.55;
+}
+
+// Build 8x8 board cells once
+const cellEls = [];
+for (let r = 0; r < GRID_SIZE; r++) {
+  const rowArr = [];
+  for (let c = 0; c < GRID_SIZE; c++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.dataset.row = String(r);
+    cell.dataset.col = String(c);
+    cell.setAttribute('role', 'gridcell');
+    boardEl.appendChild(cell);
+    rowArr.push(cell);
+  }
+  cellEls.push(rowArr);
+}
+
+if (gameoverCatEl) gameoverCatEl.replaceChildren(createCatTileElement(4, { extraClass: 'modal-cat-tile' }));
+if (nameModalCatEl) nameModalCatEl.replaceChildren(createCatTileElement(3, { extraClass: 'modal-cat-tile' }));
+
+// Module-scoped game state (zero window globals)
+const runLedger = createRunLedger();
+const scoreAnimator = createScoreAnimator(scoreEl, bestEl);
+
+const initialAudio = loadAudioSettings();
+let musicVolume = initialAudio.musicVol;
+let sfxVolume = initialAudio.sfxVol;
+let lastMusicVol = musicVolume > 0 ? musicVolume : 0.55;
+let lastSfxVol = sfxVolume > 0 ? sfxVolume : 0.85;
+
+const audio = createAudioManager({
+  getMusicVolume: () => musicVolume,
+  getSfxVolume: () => sfxVolume,
+  bgmAudioEl: bgmAudio,
+});
+
+let dragState = null;
+const isSplashBlocking = () => Boolean(
+  loaderScreen
+  && !loaderScreen.classList.contains('hidden')
+  && !loaderScreen.classList.contains('done'),
+);
+
+const fx = createFxManager({
+  boardEl,
+  fxCanvas,
+  bubbleCanvas,
+  isSplashBlocking,
+  isDragging: () => Boolean(dragState),
+});
+
+let leaderboard = loadLeaderboard();
+let playerName = loadPlayerName();
+let bestScore = (() => {
+  const storedBest = loadBestScore();
+  if (playerName) {
+    const entry = getLeaderboardEntry(leaderboard, playerName);
+    if (entry) return entry.score;
+    const res = upsertPlayerScore(leaderboard, playerName, storedBest, 0);
+    leaderboard = res.leaderboard;
+    return storedBest;
+  }
+  return storedBest;
+})();
+
+let grid = createEmptyGrid();
+let tray = [null, null, null];
+let score = 0;
+let initialBestAtRunStart = bestScore;
+let beatBestThisRun = false;
+let beatBestToastShown = false;
+let combo = 0;
+let maxComboThisRun = 0;
+let comboGrace = 0;
+let singleClearWordIdx = 0;
+let isAnimating = false;
+let isGameOver = false;
+let selectedSlot = null;
+let returningSlotIndex = null;
+const spawnedPieceIds = new Set();
+let previewCells = [];
+let previewClearCells = [];
+let lastPreviewKey = '';
+let clearTimer = null;
+let clearSubTimers = [];
+let gameOverTimer = null;
+let nextPieceId = 1;
+let leaderboardReturnTo = null;
+let nameModalMode = 'onboard';
+let nameModalReturnTo = null;
+
+function syncPlayerNameLabels() {
+  const label = playerName || 'Котик';
+  if (leaderboardPlayerNameEl) leaderboardPlayerNameEl.textContent = label;
+  if (settingsPlayerNameEl) settingsPlayerNameEl.textContent = label;
+}
+
+function updateMuteBtnUI(btn, muted) {
+  if (!btn) return;
+  const onIcon = btn.querySelector('.icon-on');
+  const offIcon = btn.querySelector('.icon-off');
+  if (onIcon) onIcon.classList.toggle('hidden', muted);
+  if (offIcon) offIcon.classList.toggle('hidden', !muted);
+  btn.setAttribute('aria-pressed', String(muted));
+}
+
+function applyMusicVolume(vol, persist = true) {
+  musicVolume = clamp01(vol);
+  if (musicVolume > 0) lastMusicVol = musicVolume;
+  const pct = Math.round(musicVolume * 100);
+  if (musicSlider) {
+    musicSlider.value = String(pct);
+    musicSlider.style.setProperty('--fill', `${pct}%`);
+  }
+  if (musicPctEl) musicPctEl.textContent = `${pct}%`;
+  updateMuteBtnUI(musicMuteBtn, pct === 0);
+  audio.syncMusicVolume(musicVolume);
+
+  if (persist) saveMusicVolume(musicVolume);
+  if (musicVolume <= 0) audio.pauseBgm();
+  else if (persist) audio.tryStartBgm();
+}
+
+function applySfxVolume(vol, persist = true) {
+  sfxVolume = clamp01(vol);
+  if (sfxVolume > 0) lastSfxVol = sfxVolume;
+  const pct = Math.round(sfxVolume * 100);
+  if (sfxSlider) {
+    sfxSlider.value = String(pct);
+    sfxSlider.style.setProperty('--fill', `${pct}%`);
+  }
+  if (sfxPctEl) sfxPctEl.textContent = `${pct}%`;
+  updateMuteBtnUI(sfxMuteBtn, pct === 0);
+  if (persist) saveSfxVolume(sfxVolume);
+}
+
+// Geometry helpers
+function getBoardMetrics() {
+  const first = cellEls[0][0].getBoundingClientRect();
+  const last = cellEls[GRID_SIZE - 1][GRID_SIZE - 1].getBoundingClientRect();
+  const cellW = first.width;
+  const cellH = first.height;
+  const stepX = (last.left - first.left) / (GRID_SIZE - 1);
+  const stepY = (last.top - first.top) / (GRID_SIZE - 1);
+  return {
+    originX: first.left,
+    originY: first.top,
+    cellW,
+    cellH,
+    stepX,
+    stepY,
+    gapX: Math.max(0, stepX - cellW),
+    gapY: Math.max(0, stepY - cellH),
+    boardRect: boardEl.getBoundingClientRect(),
+  };
+}
+
+// Rendering helpers
+function renderCell(r, c) {
+  const cell = cellEls[r][c];
+  const val = grid[r][c];
+  if (val === null) {
+    cell.classList.remove('filled', 'ghost', 'just-placed');
+    cell.replaceChildren();
+  } else {
+    cell.classList.add('filled');
+    cell.classList.remove('ghost');
+    const expectedClass = `cat-tile cat-${val}`;
+    const existing = cell.firstElementChild;
+    if (!existing || existing.className !== expectedClass) {
+      cell.replaceChildren(createCatTileElement(val, { includeShine: true }));
+    }
+  }
+}
+
+function renderBoard() {
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      renderCell(r, c);
+    }
+  }
+}
+
+function clearPreview() {
+  if (dragState && dragState.floatingEl) {
+    dragState.floatingEl.querySelectorAll('.cat-tile').forEach((tile) => {
+      tile.classList.remove('will-clear');
+      tile.style.removeProperty('--shine-delay');
+    });
+  }
+  if (!lastPreviewKey && previewCells.length === 0 && previewClearCells.length === 0) return;
+  for (const { r, c } of previewCells) {
+    const cell = cellEls[r][c];
+    cell.classList.remove('ghost');
+    if (grid[r][c] === null) cell.replaceChildren();
+  }
+  for (const { r, c } of previewClearCells) {
+    const cell = cellEls[r][c];
+    cell.classList.remove('will-clear');
+    cell.style.removeProperty('--shine-delay');
+  }
+  previewCells = [];
+  previewClearCells = [];
+  lastPreviewKey = '';
+}
+
+function showPreview(piece, startRow, startCol) {
+  if (!piece || !canPlace(piece.matrix, startRow, startCol, grid)) {
+    clearPreview();
+    return;
+  }
+  const key = `${piece.id}:${startRow}:${startCol}`;
+  if (key === lastPreviewKey) return;
+
+  clearPreview();
+  lastPreviewKey = key;
+
+  const clears = getPreviewClears(grid, piece.matrix, startRow, startCol);
+  const clearSet = new Set();
+  clears.rows.forEach((r) => {
+    for (let c = 0; c < GRID_SIZE; c++) clearSet.add(`${r},${c}`);
+  });
+  clears.cols.forEach((c) => {
+    for (let r = 0; r < GRID_SIZE; r++) clearSet.add(`${r},${c}`);
+  });
+
+  for (let r = 0; r < piece.rows; r++) {
+    for (let c = 0; c < piece.cols; c++) {
+      if (!piece.matrix[r][c]) continue;
+      const gr = startRow + r;
+      const gc = startCol + c;
+      const cell = cellEls[gr][gc];
+      cell.classList.add('ghost');
+      cell.replaceChildren(createCatTileElement(piece.color, { includeShine: true }));
+      previewCells.push({ r: gr, c: gc });
+    }
+  }
+
+  clearSet.forEach((cellKey) => {
+    const [r, c] = cellKey.split(',').map(Number);
+    const cell = cellEls[r][c];
+    cell.style.setProperty('--shine-delay', `${-((14 - (r + c)) * 65)}ms`);
+    cell.classList.add('will-clear');
+    previewClearCells.push({ r, c });
+  });
+
+  // Strict per-tile shine on the dragged piece: ONLY squares inside a clearable row/column gleam
+  if (dragState && dragState.floatingEl) {
+    const blocks = dragState.floatingEl.children;
+    let idx = 0;
+    for (let r = 0; r < piece.rows; r++) {
+      for (let c = 0; c < piece.cols; c++) {
+        const block = blocks[idx++];
+        if (!piece.matrix[r][c] || !block) continue;
+        const gr = startRow + r;
+        const gc = startCol + c;
+        const inClearLine = clearSet.has(`${gr},${gc}`);
+        block.classList.toggle('will-clear', inClearLine);
+        if (inClearLine) {
+          block.style.setProperty('--shine-delay', `${-((14 - (gr + gc)) * 65)}ms`);
+        } else {
+          block.style.removeProperty('--shine-delay');
+        }
+      }
+    }
+  }
+}
+
+function renderTray() {
+  const sampleRect = traySlotEls[0].getBoundingClientRect();
+  const maxW = Math.max(48, sampleRect.width - 18);
+  const maxH = Math.max(48, sampleRect.height - 18);
+
+  traySlotEls.forEach((slotEl, idx) => {
+    slotEl.replaceChildren();
+    const piece = tray[idx];
+    if (!piece) return;
+
+    const gap = 4;
+    const cellSize = Math.floor(Math.min(
+      26,
+      (maxW - (piece.cols - 1) * gap) / piece.cols,
+      (maxH - (piece.rows - 1) * gap) / piece.rows,
+    ));
+
+    const pieceEl = document.createElement('div');
+    pieceEl.className = 'tray-piece';
+    pieceEl.dataset.slot = String(idx);
+    pieceEl.style.gridTemplateColumns = `repeat(${piece.cols}, ${cellSize}px)`;
+    pieceEl.style.gridTemplateRows = `repeat(${piece.rows}, ${cellSize}px)`;
+    pieceEl.style.gap = `${gap}px`;
+
+    if (!spawnedPieceIds.has(piece.id)) {
+      spawnedPieceIds.add(piece.id);
+      pieceEl.classList.add('tray-spawn');
+      pieceEl.style.setProperty('--spawn-delay', `${idx * 65}ms`);
+    } else if (returningSlotIndex === idx) {
+      pieceEl.classList.add('tray-return');
+    }
+
+    if (!canFitAnywhere(piece.matrix, grid)) pieceEl.classList.add('unplaceable');
+    if (selectedSlot === idx) pieceEl.classList.add('selected');
+    if (dragState && dragState.slotIndex === idx) pieceEl.classList.add('dragging');
+
+    for (let r = 0; r < piece.rows; r++) {
+      for (let c = 0; c < piece.cols; c++) {
+        if (piece.matrix[r][c]) {
+          pieceEl.appendChild(createCatTileElement(piece.color, { includeShine: false }));
+        } else {
+          const gapEl = document.createElement('div');
+          gapEl.className = 'piece-gap';
+          pieceEl.appendChild(gapEl);
+        }
+      }
+    }
+
+    pieceEl.addEventListener('pointerdown', (e) => onPiecePointerDown(e, idx, pieceEl));
+    slotEl.appendChild(pieceEl);
+  });
+  returningSlotIndex = null;
+}
+
+function updateHud(instant = false) {
+  scoreAnimator.sync(score, bestScore, instant);
+  const activeCombo = combo > 0 && comboGrace > 0;
+  comboBarEl.classList.toggle('active', activeCombo);
+  comboBarEl.classList.toggle('hot', activeCombo && combo >= 3);
+  comboTextEl.textContent = `Комбо ×${Math.max(1, combo)}`;
+  comboPipEls.forEach((pip, i) => {
+    pip.classList.toggle('lit', activeCombo && i < comboGrace);
+  });
+}
+
+function scheduleClearSubTimer(fn, delayMs) {
+  const id = setTimeout(() => {
+    const idx = clearSubTimers.indexOf(id);
+    if (idx !== -1) clearSubTimers.splice(idx, 1);
+    fn();
+  }, delayMs);
+  clearSubTimers.push(id);
+}
+
+function clearScheduledSubTimers() {
+  while (clearSubTimers.length > 0) {
+    clearTimeout(clearSubTimers.pop());
+  }
+}
+
+function stripCellClearVars(cell) {
+  cell.style.removeProperty('--clear-dx');
+  cell.style.removeProperty('--clear-dy');
+  cell.style.removeProperty('--clear-delay');
+  cell.style.removeProperty('--clear-dur');
+  cell.style.removeProperty('--clear-z');
+  cell.style.removeProperty('--shine-delay');
+}
+
+function commitScoreIncrease({ suppressNewRecordBanner = false } = {}) {
+  score = runLedger.getStats().totalScore;
+  triggerElementAnim(scorePillEl, 'score-bump');
+  if (score > bestScore) {
+    bestScore = saveBestScore(score);
+    beatBestThisRun = true;
+    triggerElementAnim(bestPillEl, 'record-glow');
+    if (playerName) {
+      const res = upsertPlayerScore(leaderboard, playerName, bestScore, maxComboThisRun);
+      leaderboard = res.leaderboard;
+    }
+    if (initialBestAtRunStart > 0 && !beatBestToastShown) {
+      beatBestToastShown = true;
+      audio.sfx.newBest();
+      const bRect = boardEl.getBoundingClientRect();
+      fx.spawnSoapBubbles(bRect.left + bRect.width / 2, bRect.top + 36, 14, {
+        spread: 42, minR: 5, maxR: 15, speedMin: 35, speedMax: 120, lift: 52, maxLifeMin: 0.75, maxLifeMax: 1.25,
+      });
+      if (suppressNewRecordBanner) {
+        scheduleClearSubTimer(() => {
+          showTopBanner(bannerLayerEl, TOP_BANNERS.NEW_RECORD);
+        }, 1520);
+      } else {
+        showTopBanner(bannerLayerEl, TOP_BANNERS.NEW_RECORD);
+      }
+    }
+  }
+  updateHud();
+}
+
+function dealTray() {
+  tray = generateBalancedTray({
+    grid,
+    score,
+    makePieceId: () => nextPieceId++,
+  });
+}
+
+// Placement & Clear Execution
+function placePiece(slotIndex, startRow, startCol) {
+  if (isAnimating || isGameOver) return;
+  const piece = tray[slotIndex];
+  if (!piece || !canPlace(piece.matrix, startRow, startCol, grid)) return;
+
+  clearPreview();
+
+  let placedCount = 0;
+  for (let r = 0; r < piece.rows; r++) {
+    for (let c = 0; c < piece.cols; c++) {
+      if (!piece.matrix[r][c]) continue;
+      const gr = startRow + r;
+      const gc = startCol + c;
+      grid[gr][gc] = piece.color;
+      renderCell(gr, gc);
+      const cell = cellEls[gr][gc];
+      triggerElementAnim(cell, 'just-placed');
+      placedCount++;
+    }
+  }
+
+  tray[slotIndex] = null;
+  selectedSlot = null;
+  runLedger.recordPlace(placedCount);
+  audio.sfx.place();
+
+  const { rows, cols } = getFullLines(grid);
+  const linesCleared = rows.length + cols.length;
+
+  if (linesCleared > 0) {
+    combo += 1;
+    if (combo > maxComboThisRun) maxComboThisRun = combo;
+    comboGrace = COMBO_GRACE_MOVES;
+    const clearBonus = runLedger.recordClear(linesCleared, combo);
+    const celebration = resolveCelebration({
+      linesCleared,
+      combo,
+      singleWordIdx: singleClearWordIdx,
+    });
+    if (linesCleared === 1 && combo <= 1) singleClearWordIdx += 1;
+
+    commitScoreIncrease({ suppressNewRecordBanner: Boolean(celebration.banner) });
+
+    if (celebration.banner) {
+      showTopBanner(bannerLayerEl, celebration.banner);
+    }
+
+    const toClear = new Map();
+    rows.forEach((r) => {
+      for (let c = 0; c < GRID_SIZE; c++) toClear.set(`${r},${c}`, { r, c });
+    });
+    cols.forEach((c) => {
+      for (let r = 0; r < GRID_SIZE; r++) toClear.set(`${r},${c}`, { r, c });
+    });
+
+    const metrics = getBoardMetrics();
+    const clearGroups = computeClearGroups(rows, cols);
+    isAnimating = true;
+
+    if (linesCleared >= 3 || combo >= 4) {
+      triggerElementAnim(boardFrameEl, 'board-mega');
+    } else if (linesCleared >= 2 || combo >= 2) {
+      triggerElementAnim(boardFrameEl, 'board-pop');
+    }
+
+    const avgCenterR = clearGroups.reduce((s, g) => s + g.centerR, 0) / clearGroups.length;
+    const avgCenterC = clearGroups.reduce((s, g) => s + g.centerC, 0) / clearGroups.length;
+    const popupXPercent = ((avgCenterC + 0.5) / GRID_SIZE) * 100;
+    const popupYPercent = ((avgCenterR + 0.5) / GRID_SIZE) * 100;
+
+    clearGroups.forEach((group) => {
+      const maxDist = Math.max(
+        0.5,
+        ...group.cells.map(({ r, c }) => Math.hypot(r - group.centerR, c - group.centerC)),
+      );
+      const centerX = metrics.originX + group.centerC * metrics.stepX + metrics.cellW / 2;
+      const centerY = metrics.originY + group.centerR * metrics.stepY + metrics.cellH / 2;
+
+      group.cells.forEach(({ r, c }) => {
+        const cell = cellEls[r][c];
+        const dx = (group.centerC - c) * metrics.stepX;
+        const dy = (group.centerR - r) * metrics.stepY;
+        const dist = Math.hypot(r - group.centerR, c - group.centerC);
+        const delayMs = Math.round((1 - dist / maxDist) * 150);
+        const zBias = Math.round((1 - dist / maxDist) * 4);
+
+        cell.classList.remove('just-placed');
+        cell.style.setProperty('--clear-dx', `${dx.toFixed(1)}px`);
+        cell.style.setProperty('--clear-dy', `${dy.toFixed(1)}px`);
+        cell.style.setProperty('--clear-delay', `${delayMs}ms`);
+        cell.style.setProperty('--clear-dur', '310ms');
+        cell.style.setProperty('--clear-z', String(zBias));
+        cell.classList.add('clearing');
+      });
+
+      scheduleClearSubTimer(() => {
+        fx.spawnCenterRing(centerX, centerY, Math.min(metrics.cellW * 1.45, 78));
+        fx.spawnSoapBubbles(centerX, centerY, 14 + linesCleared * 4, {
+          spread: Math.min(metrics.cellW * 0.55, 28),
+          minR: 6,
+          maxR: 20,
+          speedMin: 45,
+          speedMax: 145,
+          lift: 55,
+          maxLifeMin: 0.75,
+          maxLifeMax: 1.3,
+        });
+      }, 215);
+
+      scheduleClearSubTimer(() => {
+        fx.spawnSoapBubbles(centerX, centerY, 8 + linesCleared * 2, {
+          spread: Math.min(metrics.cellW * 0.35, 16),
+          minR: 5,
+          maxR: 15,
+          speedMin: 25,
+          speedMax: 95,
+          lift: 70,
+          maxLifeMin: 0.7,
+          maxLifeMax: 1.2,
+        });
+      }, 345);
+    });
+
+    // Points popup appears right at the bubble convergence center synced with the burst
+    scheduleClearSubTimer(() => {
+      showCenterCallout(
+        calloutsLayerEl,
+        `+${clearBonus + placedCount}`,
+        celebration.smallLabel,
+        popupXPercent,
+        popupYPercent,
+        celebration.smallTier,
+      );
+    }, 205);
+
+    audio.sfx.clear(linesCleared, combo);
+
+    clearTimer = setTimeout(() => {
+      clearTimer = null;
+      toClear.forEach(({ r, c }) => {
+        grid[r][c] = null;
+        const cell = cellEls[r][c];
+        cell.classList.remove('clearing');
+        stripCellClearVars(cell);
+        renderCell(r, c);
+      });
+
+      const isBoardEmpty = grid.every((row) => row.every((v) => v === null));
+      if (isBoardEmpty) {
+        runLedger.recordAllClear();
+        commitScoreIncrease({ suppressNewRecordBanner: true });
+        audio.sfx.allClear();
+        triggerElementAnim(boardFrameEl, 'board-mega');
+        fx.spawnAllClearCelebration();
+        const bRect = boardEl.getBoundingClientRect();
+        fx.spawnCenterRing(bRect.left + bRect.width / 2, bRect.top + bRect.height / 2, bRect.width * 0.42);
+        fx.spawnSoapBubbles(bRect.left + bRect.width / 2, bRect.top + bRect.height / 2, 28, {
+          spread: 36,
+          minR: 7,
+          maxR: 22,
+          speedMin: 55,
+          speedMax: 190,
+          lift: 62,
+          maxLifeMin: 0.9,
+          maxLifeMax: 1.5,
+        });
+        showCenterCallout(calloutsLayerEl, `+${ALL_CLEAR_BONUS}`, 'Всё поле!', 50, 50, 'mega');
+        showTopBanner(bannerLayerEl, TOP_BANNERS.ALL_CLEAR);
+      }
+
+      isAnimating = false;
+      postMoveCheck();
+    }, 480);
+  } else {
+    commitScoreIncrease();
+    if (combo > 0) {
+      comboGrace -= 1;
+      if (comboGrace <= 0) combo = 0;
+    }
+    postMoveCheck();
+  }
+}
+
+function postMoveCheck() {
+  if (tray.every((p) => p === null)) {
+    dealTray();
+    audio.sfx.trayRefill();
+  }
+  updateHud();
+  renderTray();
+
+  const anyFits = tray.some((p) => p !== null && canFitAnywhere(p.matrix, grid));
+  if (!anyFits) {
+    triggerGameOver();
+  }
+}
+
+function triggerGameOver() {
+  isGameOver = true;
+  selectedSlot = null;
+  clearPreview();
+  const stats = runLedger.getStats();
+  if (playerName) {
+    const res = upsertPlayerScore(leaderboard, playerName, Math.max(bestScore, stats.totalScore), stats.maxCombo);
+    leaderboard = res.leaderboard;
+  }
+  audio.sfx.gameOver();
+  finalScoreEl.textContent = String(stats.totalScore);
+  finalBestEl.textContent = String(bestScore);
+  if (finalLinesEl) finalLinesEl.textContent = String(stats.linesCleared);
+  if (finalComboEl) finalComboEl.textContent = `×${stats.maxCombo}`;
+  if (finalRankEl) {
+    const rank = playerName ? getPlayerRank(leaderboard, playerName) : null;
+    finalRankEl.textContent = rank ? `#${rank}` : '—';
+  }
+  newBestBadge.classList.toggle('hidden', !(beatBestThisRun && stats.totalScore > 0));
+  gameOverTimer = setTimeout(() => {
+    gameOverTimer = null;
+    gameoverModal.classList.remove('hidden');
+  }, 260);
+}
+
+function resetGame() {
+  if (clearTimer !== null) {
+    clearTimeout(clearTimer);
+    clearTimer = null;
+  }
+  clearScheduledSubTimers();
+  if (gameOverTimer !== null) {
+    clearTimeout(gameOverTimer);
+    gameOverTimer = null;
+  }
+  scoreAnimator.cancel();
+  clearPreview();
+  cancelDrag();
+  fx.clearBoardFx();
+  if (boardFrameEl) boardFrameEl.classList.remove('board-pop', 'board-mega');
+  if (bestPillEl) bestPillEl.classList.remove('record-glow');
+  if (scorePillEl) scorePillEl.classList.remove('score-bump');
+  if (bannerLayerEl) bannerLayerEl.replaceChildren();
+  calloutsLayerEl.replaceChildren();
+
+  grid = createEmptyGrid();
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      const cell = cellEls[r][c];
+      cell.classList.remove('clearing', 'just-placed', 'will-clear', 'ghost');
+      stripCellClearVars(cell);
+    }
+  }
+
+  runLedger.reset();
+  score = 0;
+  initialBestAtRunStart = bestScore;
+  beatBestThisRun = false;
+  beatBestToastShown = false;
+  combo = 0;
+  maxComboThisRun = 0;
+  comboGrace = 0;
+  singleClearWordIdx = 0;
+  isAnimating = false;
+  isGameOver = false;
+  selectedSlot = null;
+  returningSlotIndex = null;
+  spawnedPieceIds.clear();
+  gameoverModal.classList.add('hidden');
+  if (leaderboardModal) leaderboardModal.classList.add('hidden');
+  leaderboardReturnTo = null;
+
+  dealTray();
+  renderBoard();
+  renderTray();
+  updateHud(true);
+}
+
+// Drag-and-Drop (1:1 board scale) + Click-to-Select fallback
+function buildDragVisual(piece, metrics) {
+  const el = document.createElement('div');
+  el.className = 'drag-piece';
+  el.style.gridTemplateColumns = `repeat(${piece.cols}, ${metrics.cellW}px)`;
+  el.style.gridTemplateRows = `repeat(${piece.rows}, ${metrics.cellH}px)`;
+  el.style.gap = `${metrics.gapX}px`;
+
+  for (let r = 0; r < piece.rows; r++) {
+    for (let c = 0; c < piece.cols; c++) {
+      if (piece.matrix[r][c]) {
+        el.appendChild(createCatTileElement(piece.color, { includeShine: true }));
+      } else {
+        const gapEl = document.createElement('div');
+        gapEl.className = 'piece-gap';
+        el.appendChild(gapEl);
+      }
+    }
+  }
+  return el;
+}
+
+function computeDropCoords(piece, clientX, clientY, liftY, metrics) {
+  const pieceW = piece.cols * metrics.cellW + (piece.cols - 1) * metrics.gapX;
+  const pieceH = piece.rows * metrics.cellH + (piece.rows - 1) * metrics.gapY;
+  const topLeftX = clientX - pieceW / 2;
+  const topLeftY = clientY + liftY - pieceH / 2;
+  const col = Math.round((topLeftX - metrics.originX) / metrics.stepX);
+  const row = Math.round((topLeftY - metrics.originY) / metrics.stepY);
+  return { row, col, topLeftX, topLeftY };
+}
+
+function getPieceCenterPx(piece, row, col, metrics) {
+  const pieceW = piece.cols * metrics.cellW + (piece.cols - 1) * metrics.gapX;
+  const pieceH = piece.rows * metrics.cellH + (piece.rows - 1) * metrics.gapY;
+  return {
+    cx: metrics.originX + col * metrics.stepX + pieceW / 2,
+    cy: metrics.originY + row * metrics.stepY + pieceH / 2,
+  };
+}
+
+function computeClickCoords(piece, clientX, clientY, metrics) {
+  const base = computeDropCoords(piece, clientX, clientY, 0, metrics);
+  if (canPlace(piece.matrix, base.row, base.col, grid)) return base;
+
+  const hoverRow = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor((clientY - metrics.originY + metrics.gapY * 0.5) / metrics.stepY)));
+  const hoverCol = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor((clientX - metrics.originX + metrics.gapX * 0.5) / metrics.stepX)));
+
+  let bestCover = null;
+  let bestCoverDist = Infinity;
+  for (let pr = 0; pr < piece.rows; pr++) {
+    for (let pc = 0; pc < piece.cols; pc++) {
+      if (!piece.matrix[pr][pc]) continue;
+      const r = hoverRow - pr;
+      const c = hoverCol - pc;
+      if (!canPlace(piece.matrix, r, c, grid)) continue;
+      const { cx, cy } = getPieceCenterPx(piece, r, c, metrics);
+      const dist = Math.hypot(cx - clientX, cy - clientY);
+      if (dist < bestCoverDist) {
+        bestCoverDist = dist;
+        bestCover = { ...base, row: r, col: c };
+      }
+    }
+  }
+  if (bestCover) return bestCover;
+
+  const clampedRow = Math.max(0, Math.min(GRID_SIZE - piece.rows, base.row));
+  const clampedCol = Math.max(0, Math.min(GRID_SIZE - piece.cols, base.col));
+  if (canPlace(piece.matrix, clampedRow, clampedCol, grid)) {
+    return { ...base, row: clampedRow, col: clampedCol };
+  }
+
+  let bestNear = null;
+  let bestNearDist = Infinity;
+  for (let r = 0; r <= GRID_SIZE - piece.rows; r++) {
+    for (let c = 0; c <= GRID_SIZE - piece.cols; c++) {
+      if (Math.hypot(r - base.row, c - base.col) > 1.55) continue;
+      if (!canPlace(piece.matrix, r, c, grid)) continue;
+      const { cx, cy } = getPieceCenterPx(piece, r, c, metrics);
+      const dist = Math.hypot(cx - clientX, cy - clientY);
+      if (dist < bestNearDist) {
+        bestNearDist = dist;
+        bestNear = { ...base, row: r, col: c };
+      }
+    }
+  }
+  return bestNear || base;
+}
+
+function positionDrag(clientX, clientY) {
+  if (!dragState) return;
+  const { piece, floatingEl, metrics, liftY } = dragState;
+  const { row, col, topLeftX, topLeftY } = computeDropCoords(piece, clientX, clientY, liftY, metrics);
+  floatingEl.style.transform = `translate3d(${topLeftX}px, ${topLeftY}px, 0)`;
+
+  if (canPlace(piece.matrix, row, col, grid)) {
+    dragState.row = row;
+    dragState.col = col;
+    showPreview(piece, row, col);
+  } else {
+    dragState.row = null;
+    dragState.col = null;
+    clearPreview();
+  }
+}
+
+function onGlobalPointerMove(e) {
+  if (!dragState || e.pointerId !== dragState.pointerId) return;
+  e.preventDefault();
+  if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) >= 6) {
+    dragState.moved = true;
+  }
+  positionDrag(e.clientX, e.clientY);
+}
+
+function cleanupDragListeners() {
+  window.removeEventListener('pointermove', onGlobalPointerMove);
+  window.removeEventListener('pointerup', onGlobalPointerUp);
+  window.removeEventListener('pointercancel', onGlobalPointerCancel);
+}
+
+function cancelDrag() {
+  cleanupDragListeners();
+  dragLayerEl.replaceChildren();
+  if (dragState && dragState.pieceEl) {
+    dragState.pieceEl.classList.remove('dragging');
+  }
+  dragState = null;
+}
+
+function onGlobalPointerUp(e) {
+  if (!dragState || e.pointerId !== dragState.pointerId) return;
+  const state = dragState;
+  cleanupDragListeners();
+  dragLayerEl.replaceChildren();
+  dragState = null;
+
+  if (!state.moved) {
+    selectedSlot = selectedSlot === state.slotIndex ? null : state.slotIndex;
+    audio.sfx.select();
+    clearPreview();
+    renderTray();
+    return;
+  }
+
+  if (state.row !== null && state.col !== null && canPlace(state.piece.matrix, state.row, state.col, grid)) {
+    placePiece(state.slotIndex, state.row, state.col);
+  } else {
+    audio.sfx.invalid();
+    returningSlotIndex = state.slotIndex;
+    clearPreview();
+    renderTray();
+  }
+}
+
+function onGlobalPointerCancel(e) {
+  if (!dragState || e.pointerId !== dragState.pointerId) return;
+  returningSlotIndex = dragState.slotIndex;
+  cancelDrag();
+  clearPreview();
+  renderTray();
+}
+
+function onPiecePointerDown(e, slotIndex, pieceEl) {
+  if (isAnimating || isGameOver || dragState) return;
+  if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+  const piece = tray[slotIndex];
+  if (!piece || !canFitAnywhere(piece.matrix, grid)) return;
+
+  e.preventDefault();
+  clearPreview();
+  audio.ensureAudio();
+  audio.sfx.pick();
+
+  const metrics = getBoardMetrics();
+  const liftY = e.pointerType === 'touch' ? -76 : -14;
+  const floatingEl = buildDragVisual(piece, metrics);
+  dragLayerEl.replaceChildren(floatingEl);
+
+  dragState = {
+    slotIndex,
+    piece,
+    pieceEl,
+    floatingEl,
+    metrics,
+    liftY,
+    startX: e.clientX,
+    startY: e.clientY,
+    moved: false,
+    pointerId: e.pointerId,
+    row: null,
+    col: null,
+  };
+
+  pieceEl.classList.add('dragging');
+  positionDrag(e.clientX, e.clientY);
+
+  window.addEventListener('pointermove', onGlobalPointerMove, { passive: false });
+  window.addEventListener('pointerup', onGlobalPointerUp);
+  window.addEventListener('pointercancel', onGlobalPointerCancel);
+}
+
+// Modals: Name Onboarding / Rename, Leaderboard, Settings
+function openNameModal({ mode = 'onboard', returnTo = null } = {}) {
+  if (!nameModal) return;
+  cancelDrag();
+  selectedSlot = null;
+  clearPreview();
+  renderTray();
+  nameModalMode = mode;
+  nameModalReturnTo = returnTo;
+  const isRename = mode === 'rename';
+  if (closeNameBtn) closeNameBtn.classList.toggle('hidden', !isRename);
+  if (nameModalTitleEl) nameModalTitleEl.textContent = isRename ? 'Сменить имя' : 'Добро пожаловать!';
+  if (nameModalSubtitleEl) {
+    nameModalSubtitleEl.textContent = isRename
+      ? 'Новый ник сохранится в браузере и таблице лидеров'
+      : 'Напиши своё имя, чтобы сохранять рекорды в таблице лидеров';
+  }
+  if (nameSubmitBtn) nameSubmitBtn.textContent = isRename ? 'Сохранить' : 'Начать игру';
+  if (nameErrorEl) nameErrorEl.classList.add('hidden');
+  if (playerNameInput) {
+    playerNameInput.classList.remove('shake');
+    playerNameInput.value = isRename ? playerName : '';
+  }
+  nameModal.classList.remove('hidden');
+  setTimeout(() => {
+    if (playerNameInput && !nameModal.classList.contains('hidden')) {
+      playerNameInput.focus();
+      if (isRename) playerNameInput.select();
+    }
+  }, 60);
+}
+
+function closeNameModal() {
+  if (!nameModal || nameModalMode !== 'rename') return;
+  nameModal.classList.add('hidden');
+  if (nameModalReturnTo === 'leaderboard') {
+    openLeaderboard(leaderboardReturnTo);
+  } else if (nameModalReturnTo === 'settings') {
+    settingsModal.classList.remove('hidden');
+  }
+  nameModalReturnTo = null;
+}
+
+function submitPlayerName() {
+  const clean = sanitizePlayerName(playerNameInput ? playerNameInput.value : '');
+  if (!clean) {
+    audio.sfx.invalid();
+    if (nameErrorEl) nameErrorEl.classList.remove('hidden');
+    if (playerNameInput) {
+      triggerElementAnim(playerNameInput, 'shake');
+      playerNameInput.focus();
+    }
+    return;
+  }
+
+  const wasOnboard = nameModalMode === 'onboard';
+  playerName = savePlayerName(clean);
+  const existing = getLeaderboardEntry(leaderboard, playerName);
+  const storedBest = loadBestScore();
+
+  if (existing) {
+    bestScore = Math.max(existing.score, score);
+  } else if (wasOnboard && storedBest > 0) {
+    bestScore = Math.max(storedBest, score);
+  } else {
+    bestScore = score;
+  }
+
+  const res = upsertPlayerScore(leaderboard, playerName, bestScore, maxComboThisRun);
+  leaderboard = res.leaderboard;
+  saveBestScore(bestScore);
+  initialBestAtRunStart = bestScore;
+  beatBestThisRun = false;
+  beatBestToastShown = false;
+  syncPlayerNameLabels();
+  updateHud(true);
+
+  audio.sfx.select();
+  nameModal.classList.add('hidden');
+
+  if (nameModalReturnTo === 'leaderboard') {
+    renderLeaderboardList(leaderboardListEl, leaderboard, playerName);
+    leaderboardModal.classList.remove('hidden');
+  } else if (nameModalReturnTo === 'settings') {
+    settingsModal.classList.remove('hidden');
+  } else {
+    const rect = nameModalCatEl ? nameModalCatEl.getBoundingClientRect() : null;
+    if (rect && rect.width > 0) {
+      fx.spawnSoapBubbles(rect.left + rect.width / 2, rect.top + rect.height / 2, 12, {
+        spread: 18, minR: 5, maxR: 15, speedMin: 30, speedMax: 105, lift: 58, maxLifeMin: 0.7, maxLifeMax: 1.2,
+      });
+    }
+  }
+  nameModalReturnTo = null;
+}
+
+function openLeaderboard(returnTo = null) {
+  if (!leaderboardModal) return;
+  cancelDrag();
+  selectedSlot = null;
+  clearPreview();
+  renderTray();
+  leaderboardReturnTo = returnTo;
+  if (returnTo === 'gameover') {
+    gameoverModal.classList.add('hidden');
+  }
+  if (playerName) {
+    const res = upsertPlayerScore(leaderboard, playerName, Math.max(bestScore, score), maxComboThisRun);
+    leaderboard = res.leaderboard;
+  }
+  syncPlayerNameLabels();
+  renderLeaderboardList(leaderboardListEl, leaderboard, playerName);
+  leaderboardModal.classList.remove('hidden');
+}
+
+function closeLeaderboard() {
+  if (!leaderboardModal) return;
+  leaderboardModal.classList.add('hidden');
+  if (leaderboardReturnTo === 'gameover' && isGameOver) {
+    gameoverModal.classList.remove('hidden');
+  }
+  leaderboardReturnTo = null;
+}
+
+function openSettings() {
+  cancelDrag();
+  selectedSlot = null;
+  clearPreview();
+  renderTray();
+  syncPlayerNameLabels();
+  settingsModal.classList.remove('hidden');
+}
+
+function closeSettings() {
+  settingsModal.classList.add('hidden');
+}
+
+// Event Listeners
+window.addEventListener('resize', () => {
+  cancelDrag();
+  clearPreview();
+  fx.resize();
+  renderTray();
+});
+
+window.addEventListener('blur', () => {
+  cancelDrag();
+  clearPreview();
+  fx.clearTrails();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    cancelDrag();
+    clearPreview();
+  }
+});
+
+boardEl.addEventListener('pointermove', (e) => {
+  if (dragState || selectedSlot === null || isAnimating || isGameOver) return;
+  const piece = tray[selectedSlot];
+  if (!piece) return;
+  const metrics = getBoardMetrics();
+  const { row, col } = computeClickCoords(piece, e.clientX, e.clientY, metrics);
+  if (canPlace(piece.matrix, row, col, grid)) showPreview(piece, row, col);
+  else clearPreview();
+});
+
+boardEl.addEventListener('pointerleave', () => {
+  if (!dragState) clearPreview();
+});
+
+boardEl.addEventListener('click', (e) => {
+  if (dragState || selectedSlot === null || isAnimating || isGameOver) return;
+  const piece = tray[selectedSlot];
+  if (!piece) return;
+  const metrics = getBoardMetrics();
+  const { row, col } = computeClickCoords(piece, e.clientX, e.clientY, metrics);
+  if (canPlace(piece.matrix, row, col, grid)) {
+    placePiece(selectedSlot, row, col);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (nameModal && !nameModal.classList.contains('hidden')) {
+    if (nameModalMode === 'rename') closeNameModal();
+    return;
+  }
+  if (leaderboardModal && !leaderboardModal.classList.contains('hidden')) {
+    closeLeaderboard();
+    return;
+  }
+  if (!settingsModal.classList.contains('hidden')) {
+    closeSettings();
+    return;
+  }
+  if (dragState) {
+    returningSlotIndex = dragState.slotIndex;
+    cancelDrag();
+    clearPreview();
+    renderTray();
+    return;
+  }
+  if (selectedSlot !== null) {
+    selectedSlot = null;
+    clearPreview();
+    renderTray();
+  }
+});
+
+if (leaderboardBtn) leaderboardBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); openLeaderboard(null); });
+if (gameoverLeaderboardBtn) gameoverLeaderboardBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); openLeaderboard('gameover'); });
+if (closeLeaderboardBtn) closeLeaderboardBtn.addEventListener('click', () => { audio.sfx.uiClick(); closeLeaderboard(); });
+if (leaderboardDoneBtn) leaderboardDoneBtn.addEventListener('click', () => { audio.sfx.uiClick(); closeLeaderboard(); });
+if (leaderboardModal) leaderboardModal.addEventListener('click', (e) => { if (e.target === leaderboardModal) closeLeaderboard(); });
+
+if (changeNameBtn) {
+  changeNameBtn.addEventListener('click', () => {
+    audio.ensureAudio();
+    audio.sfx.uiClick();
+    leaderboardModal.classList.add('hidden');
+    openNameModal({ mode: 'rename', returnTo: 'leaderboard' });
+  });
+}
+
+if (settingsRenameBtn) {
+  settingsRenameBtn.addEventListener('click', () => {
+    audio.ensureAudio();
+    audio.sfx.uiClick();
+    settingsModal.classList.add('hidden');
+    openNameModal({ mode: 'rename', returnTo: 'settings' });
+  });
+}
+
+if (closeNameBtn) closeNameBtn.addEventListener('click', () => { audio.sfx.uiClick(); closeNameModal(); });
+if (nameModal) nameModal.addEventListener('click', (e) => { if (e.target === nameModal && nameModalMode === 'rename') closeNameModal(); });
+
+if (randomNameBtn) {
+  randomNameBtn.addEventListener('click', () => {
+    audio.ensureAudio();
+    audio.sfx.pick();
+    if (!playerNameInput) return;
+    const current = playerNameInput.value.trim();
+    let pick = RANDOM_CAT_NAMES[Math.floor(Math.random() * RANDOM_CAT_NAMES.length)];
+    if (RANDOM_CAT_NAMES.length > 1 && pick === current) {
+      pick = RANDOM_CAT_NAMES[(RANDOM_CAT_NAMES.indexOf(pick) + 1) % RANDOM_CAT_NAMES.length];
+    }
+    playerNameInput.value = pick;
+    if (nameErrorEl) nameErrorEl.classList.add('hidden');
+    playerNameInput.focus();
+  });
+}
+
+if (playerNameInput) playerNameInput.addEventListener('input', () => { if (nameErrorEl) nameErrorEl.classList.add('hidden'); });
+if (nameForm) nameForm.addEventListener('submit', (e) => { e.preventDefault(); audio.ensureAudio(); submitPlayerName(); });
+
+settingsBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); openSettings(); });
+closeSettingsBtn.addEventListener('click', () => { audio.sfx.uiClick(); closeSettings(); });
+settingsDoneBtn.addEventListener('click', () => { audio.sfx.uiClick(); closeSettings(); });
+settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
+
+musicSlider.addEventListener('input', () => applyMusicVolume(Number(musicSlider.value) / 100, true));
+musicMuteBtn.addEventListener('click', () => {
+  if (musicVolume > 0) {
+    lastMusicVol = musicVolume;
+    applyMusicVolume(0, true);
+  } else {
+    applyMusicVolume(lastMusicVol > 0 ? lastMusicVol : 0.55, true);
+  }
+});
+
+sfxSlider.addEventListener('input', () => applySfxVolume(Number(sfxSlider.value) / 100, true));
+sfxSlider.addEventListener('change', () => {
+  if (sfxVolume > 0) {
+    audio.ensureAudio();
+    audio.sfx.place();
+  }
+});
+sfxMuteBtn.addEventListener('click', () => {
+  if (sfxVolume > 0) {
+    lastSfxVol = sfxVolume;
+    applySfxVolume(0, true);
+  } else {
+    applySfxVolume(lastSfxVol > 0 ? lastSfxVol : 0.85, true);
+    audio.ensureAudio();
+    audio.sfx.pick();
+  }
+});
+
+restartBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); resetGame(); });
+playAgainBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); resetGame(); });
+
+// Initialize
+syncPlayerNameLabels();
+applyMusicVolume(musicVolume, false);
+applySfxVolume(sfxVolume, false);
+fx.resize();
+resetGame();
+
+runSplashPreloader({
+  loaderScreen,
+  loaderTrackWrap,
+  loaderFillLeft,
+  loaderFillRight,
+  loaderStatusEl,
+  loaderPctEl,
+  onBgmBytes: (buf) => audio.setBgmRawBytes(buf),
+  onPlaceSfxBytes: (buf) => audio.setPlaceSfxRawBytes(buf),
+  onReady: () => {
+    fx.resize();
+    renderTray();
+    audio.tryStartBgm();
+  },
+  onHidden: () => {
+    if (!playerName) openNameModal({ mode: 'onboard' });
+  },
+});

@@ -1,0 +1,139 @@
+/* Piece Tray */
+.tray {
+  width: 100%;
+  max-width: calc(var(--board-size) + var(--board-pad) * 2);
+  height: clamp(106px, 16dvh, 134px);
+  padding: 10px;
+  border-radius: 22px;
+  background: var(--surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--shadow-soft);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.tray-slot {
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: visible;
+}
+
+.tray-piece {
+  display: grid;
+  cursor: grab;
+  padding: 6px;
+  border-radius: 12px;
+  touch-action: none;
+  overflow: visible;
+  transition: transform 0.16s cubic-bezier(0.22, 1.32, 0.48, 1), opacity 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tray-piece.tray-spawn {
+  animation: traySpawn 280ms cubic-bezier(0.22, 1.36, 0.46, 1) var(--spawn-delay, 0ms) both;
+}
+
+.tray-piece.tray-return {
+  animation: trayReturn 160ms cubic-bezier(0.22, 1.32, 0.48, 1) both;
+}
+
+@keyframes traySpawn {
+  0% { opacity: 0; transform: scale(0.58) translateY(8px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes trayReturn {
+  0% { opacity: 0.72; transform: scale(0.9); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.tray-piece:hover {
+  transform: scale(1.06);
+}
+
+.tray-piece.selected {
+  transform: scale(1.09);
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow: 0 0 0 2.5px #8e6df5, 0 8px 20px rgba(114, 88, 212, 0.26);
+}
+
+.tray-piece.dragging {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tray-piece.unplaceable {
+  opacity: 0.4;
+  filter: saturate(0.45);
+  cursor: not-allowed;
+}
+
+.tray-piece .cat-tile {
+  border-radius: 9px;
+}
+
+.tray-piece .cat-photo {
+  left: -8%;
+  top: -11%;
+  width: 116%;
+  height: 116%;
+}
+
+.piece-gap {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.tray-hint {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-align: center;
+  opacity: 0.85;
+}
+
+/* Floating Drag & Global Soap Bubble Layers */
+#drag-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+}
+
+#bubble-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 90;
+}
+
+.drag-piece {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: grid;
+  pointer-events: none;
+  overflow: visible;
+  transform-origin: center center;
+  filter: drop-shadow(0 14px 20px rgba(74, 58, 148, 0.34));
+  will-change: transform;
+}
+
+.drag-piece .cat-tile {
+  animation: dragPickIn 120ms cubic-bezier(0.22, 1.36, 0.45, 1) both;
+}
+
+@keyframes dragPickIn {
+  0% { transform: scale(0.84); }
+  100% { transform: scale(1); }
+}
