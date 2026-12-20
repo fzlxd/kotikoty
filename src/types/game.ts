@@ -114,14 +114,3 @@ export interface BoardMetrics {
 
 export type NameModalMode = 'onboard' | 'rename';
 export type ModalReturnTarget = 'gameover' | 'leaderboard' | 'settings' | null;
-
-export interface BubbleOptions {
-  spread?: number;
-  minR?: number;
-  maxR?: number;
-  speedMin?: number;
-  speedMax?: number;
-  lift?: number;
-  maxLifeMin?: number;
-  maxLifeMax?: number;
-}
