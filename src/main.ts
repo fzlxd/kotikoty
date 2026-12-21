@@ -1614,7 +1614,10 @@ window.addEventListener('blur', () => {
 });
 
 window.addEventListener('focus', () => {
-  if (!document.hidden && splashReady) audio.resumeFromBackground();
+  if (!document.hidden) {
+    if (splashReady) audio.resumeFromBackground();
+    else audio.clearBackgroundState();
+  }
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -1625,6 +1628,8 @@ document.addEventListener('visibilitychange', () => {
     fx.clearTrails();
   } else if (splashReady) {
     audio.resumeFromBackground();
+  } else {
+    audio.clearBackgroundState();
   }
 });
 
@@ -1635,7 +1640,10 @@ window.addEventListener('pagehide', () => {
 });
 
 window.addEventListener('pageshow', () => {
-  if (!document.hidden && splashReady) audio.resumeFromBackground();
+  if (!document.hidden) {
+    if (splashReady) audio.resumeFromBackground();
+    else audio.clearBackgroundState();
+  }
 });
 
 document.addEventListener('freeze', () => {
@@ -1643,7 +1651,10 @@ document.addEventListener('freeze', () => {
 });
 
 document.addEventListener('resume', () => {
-  if (!document.hidden && splashReady) audio.resumeFromBackground();
+  if (!document.hidden) {
+    if (splashReady) audio.resumeFromBackground();
+    else audio.clearBackgroundState();
+  }
 });
 
 boardEl.addEventListener('pointermove', (e: PointerEvent) => {
@@ -1837,6 +1848,7 @@ applyHapticsEnabled(hapticsEnabled, false);
 fx.resize();
 resetGame();
 
+audio.prepareUnlock();
 runSplashPreloader({
   loaderScreen,
   loaderTrackWrap,
@@ -1851,6 +1863,9 @@ runSplashPreloader({
     void nativeBridge.hideNativeSplash();
     fx.resize();
     renderTray();
+    if (!document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus())) {
+      audio.clearBackgroundState();
+    }
     audio.tryStartBgm();
     appUpdater.start();
   },

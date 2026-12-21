@@ -47,6 +47,8 @@ export interface AudioSfx {
 
 export interface AudioManager {
   ensureAudio(): AudioContext | null;
+  prepareUnlock(): void;
+  clearBackgroundState(): void;
   tryStartBgm(): void;
   pauseBgm(): void;
   suspendForBackground(): void;
@@ -68,6 +70,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   let bgmSource: AudioBufferSourceNode | null = null;
   let bgmGain: GainNode | null = null;
   let bgmPlayingWebAudio = false;
+  let bgmRequested = false;
   let bgmStartedAt = 0;
   let bgmOffset = 0;
   let audioUnlockArmed = false;
@@ -138,7 +141,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     if (
       !needsHardwareRecovery
       && (!audioCtx || isCtxRunning(audioCtx))
-      && (getMusicVolume() <= 0 || bgmPlayingWebAudio || Boolean(bgmAudioEl && !bgmAudioEl.paused))
+      && (!bgmRequested || getMusicVolume() <= 0 || bgmPlayingWebAudio || Boolean(bgmAudioEl && !bgmAudioEl.paused))
     ) {
       disarmAudioUnlock();
     }
@@ -264,7 +267,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
           suspendForBackground();
           return;
         }
-        if (getMusicVolume() > 0 && !bgmPlayingWebAudio) {
+        if (bgmRequested && getMusicVolume() > 0 && !bgmPlayingWebAudio) {
           void loadBgmBuffer(ctx).then((buf) => {
             if (audioCtx !== ctx || isPageHidden() || getMusicVolume() <= 0 || !isCtxRunning(ctx)) return;
             if (buf) {
@@ -436,6 +439,16 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
       ensureSfxBus(ctx);
       void loadPlaceSfx(ctx);
     }
+    if (
+      bgmRequested
+      && getMusicVolume() > 0
+      && !bgmPlayingWebAudio
+      && (!bgmAudioEl || bgmAudioEl.paused)
+      && ctx
+      && isCtxRunning(ctx)
+    ) {
+      tryStartBgm();
+    }
     return ctx;
   }
 
@@ -591,6 +604,15 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     source.loop = true;
     source.loopStart = 0;
     source.loopEnd = buffer.duration;
+    if (
+      bgmAudioEl
+      && !bgmAudioEl.paused
+      && Number.isFinite(bgmAudioEl.currentTime)
+      && bgmAudioEl.currentTime > 0
+      && bgmOffset === 0
+    ) {
+      bgmOffset = bgmAudioEl.currentTime;
+    }
     const dur = buffer.duration;
     const offset = dur > 0 ? ((bgmOffset % dur) + dur) % dur : 0;
     source.connect(bgmGain);
@@ -651,7 +673,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     }
     const target = e.target as HTMLElement | null;
     const isMusicMuteClick = Boolean(target && target.closest && target.closest('#music-mute-btn'));
-    const shouldStartBgm = getMusicVolume() > 0 && !isMusicMuteClick;
+    const shouldStartBgm = bgmRequested && getMusicVolume() > 0 && !isMusicMuteClick;
 
     // Unified cross-platform recovery: if audio needs recovery after backgrounding/interruption,
     // clear immediately if the hardware clock is already advancing, or recreate synchronously if interrupted/closed/frozen.
@@ -742,9 +764,15 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   }
 
   function tryStartBgm(): void {
-    if (isPageHidden()) return;
     const musicGain = sliderToGain(getMusicVolume());
     if (musicGain <= 0) return;
+    bgmRequested = true;
+    if (isPageHidden()) {
+      if (!isDocumentHidden() && hasAnyAudioEnabled()) {
+        armAudioUnlock();
+      }
+      return;
+    }
     if (bgmAudioEl) bgmAudioEl.volume = musicGain;
     const ctx = ensureAudioContext();
     if (ctx && isCtxRunning(ctx)) {
@@ -790,8 +818,24 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   function pauseBgm(): void {
     stopWebAudioBgm();
     if (bgmAudioEl) bgmAudioEl.pause();
+    if (getMusicVolume() <= 0) bgmRequested = false;
     if (isDocumentHidden() || !hasAnyAudioEnabled()) {
       disarmAudioUnlock();
+    }
+  }
+
+  function prepareUnlock(): void {
+    if (!isDocumentHidden() && hasAnyAudioEnabled()) {
+      armAudioUnlock();
+    }
+  }
+
+  function clearBackgroundState(): void {
+    clearRecoveryTimers();
+    isPerformingPipelineKick = false;
+    isBackgrounded = false;
+    if (!isDocumentHidden() && hasAnyAudioEnabled()) {
+      armAudioUnlock();
     }
   }
 
@@ -995,6 +1039,8 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
 
   return {
     ensureAudio,
+    prepareUnlock,
+    clearBackgroundState,
     tryStartBgm,
     pauseBgm,
     suspendForBackground,

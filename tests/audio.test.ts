@@ -52,7 +52,7 @@ describe('background audio lifecycle', () => {
     const windowListeners = new Map<string, Set<(e: Event) => void>>();
     const play = vi.fn(async () => { bgmEl.paused = false; });
     const pause = vi.fn(() => { bgmEl.paused = true; });
-    const bgmEl = { volume: 0, paused: true, play, pause } as unknown as HTMLAudioElement & { paused: boolean };
+    const bgmEl = { volume: 0, paused: true, currentTime: 0, play, pause } as unknown as HTMLAudioElement & { paused: boolean; currentTime: number };
 
     class FakeAudioContext {
       handle: FakeCtxHandle;
@@ -543,5 +543,103 @@ describe('background audio lifecycle', () => {
     expect(contexts.length).toBe(1);
     const activeUnlockCount = [...windowListeners.values()].reduce((sum, set) => sum + set.size, 0);
     expect(activeUnlockCount).toBe(0);
+  });
+
+  it('recovers from pre-splash suspendForBackground via clearBackgroundState and starts BGM on ready', async () => {
+    const { bgmEl, doc, contexts } = setupAudioEnv(false, {
+      initialState: 'running',
+      decodeImpl: async () => makeAudioBuffer(10),
+    });
+    const audio = createAudioManager({
+      getMusicVolume: () => 0.55,
+      getSfxVolume: () => 0.55,
+      bgmAudioEl: bgmEl,
+    });
+    audio.setBgmRawBytes(new Uint8Array([1, 2, 3, 4]).buffer);
+
+    // Tab hidden & blurred during splash
+    doc.hidden = true;
+    audio.suspendForBackground();
+    // Tab returns before splashReady -> clearBackgroundState
+    doc.hidden = false;
+    audio.clearBackgroundState();
+
+    // Splash completes -> tryStartBgm starts Web Audio BGM cleanly
+    audio.tryStartBgm();
+    await flush();
+    expect(contexts.length).toBe(1);
+    expect(contexts[0].bufferSources.some((s) => s.loop)).toBe(true);
+  });
+
+  it('unlocks AudioContext on gesture during splash via prepareUnlock without starting BGM early', async () => {
+    const { bgmEl, contexts, dispatchWindowEvent } = setupAudioEnv(false, {
+      initialState: 'running',
+      decodeImpl: async () => makeAudioBuffer(10),
+    });
+    const audio = createAudioManager({
+      getMusicVolume: () => 0.55,
+      getSfxVolume: () => 0.55,
+      bgmAudioEl: bgmEl,
+    });
+    audio.setBgmRawBytes(new Uint8Array([2, 3, 4, 5]).buffer);
+
+    audio.prepareUnlock();
+    dispatchWindowEvent('pointerdown');
+    await flush();
+    expect(contexts.length).toBe(1);
+    expect(contexts[0].state).toBe('running');
+    expect(contexts[0].bufferSources.some((s) => s.loop)).toBe(false);
+
+    audio.tryStartBgm();
+    await flush();
+    expect(contexts[0].bufferSources.some((s) => s.loop)).toBe(true);
+  });
+
+  it('starts BGM from ensureAudio when prior tryStartBgm was blocked by background state', async () => {
+    const { bgmEl, contexts } = setupAudioEnv(false, {
+      initialState: 'running',
+      decodeImpl: async () => makeAudioBuffer(10),
+    });
+    const audio = createAudioManager({
+      getMusicVolume: () => 0.55,
+      getSfxVolume: () => 0.55,
+      bgmAudioEl: bgmEl,
+    });
+    audio.setBgmRawBytes(new Uint8Array([3, 4, 5, 6]).buffer);
+
+    // Backgrounded when onReady called tryStartBgm
+    audio.suspendForBackground();
+    audio.tryStartBgm();
+    await flush();
+    expect(contexts.length).toBe(0);
+
+    // User clicks gear/piece calling ensureAudio() -> creates running ctx and starts BGM
+    audio.ensureAudio();
+    await flush();
+    expect(contexts.length).toBe(1);
+    expect(contexts[0].bufferSources.some((s) => s.loop)).toBe(true);
+  });
+
+  it('preserves <audio> fallback currentTime when handing over BGM playback to Web Audio', async () => {
+    const { bgmEl, contexts } = setupAudioEnv(false, {
+      initialState: 'running',
+      decodeImpl: async () => makeAudioBuffer(10),
+    });
+    const audio = createAudioManager({
+      getMusicVolume: () => 0.55,
+      getSfxVolume: () => 0.55,
+      bgmAudioEl: bgmEl,
+    });
+    audio.setBgmRawBytes(new Uint8Array([5, 6, 7, 8]).buffer);
+
+    // Simulate <audio> fallback already playing at 6.4s
+    bgmEl.paused = false;
+    bgmEl.currentTime = 6.4;
+
+    audio.tryStartBgm();
+    await flush();
+    const lastBgmStart = contexts[0].bufferSources.filter((s) => s.loop).pop();
+    expect(lastBgmStart).toBeDefined();
+    expect(lastBgmStart?.start).toHaveBeenCalledWith(0, expect.closeTo(6.4, 2));
   });
 });
