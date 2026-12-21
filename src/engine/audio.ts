@@ -1,7 +1,10 @@
 import { ASSET_PATHS } from '../core/constants';
 import { clamp01 } from '../platform/storage';
 
-const UNLOCK_EVENTS: readonly string[] = ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'];
+// Only trusted activation events that iOS Safari / WebKit accept for audio unlock.
+// pointerdown / touchstart / pointerup are NOT valid activations on iOS: calling resume()
+// or recreating the AudioContext there leaves it muted and burns the recreate cooldown.
+const UNLOCK_EVENTS: readonly string[] = ['touchend', 'click', 'keydown'];
 const DEFERRED_SFX_WINDOW_MS = 250;
 const RECREATE_COOLDOWN_MS = 600;
 const FOREGROUND_SETTLE_MS = 150;
@@ -47,6 +50,7 @@ export interface AudioSfx {
 
 export interface AudioManager {
   ensureAudio(): AudioContext | null;
+  unlockFromGesture(): void;
   prepareUnlock(): void;
   clearBackgroundState(): void;
   tryStartBgm(): void;
@@ -673,8 +677,21 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     }
     const target = e.target as HTMLElement | null;
     const isMusicMuteClick = Boolean(target && target.closest && target.closest('#music-mute-btn'));
-    const shouldStartBgm = bgmRequested && getMusicVolume() > 0 && !isMusicMuteClick;
+    handleGestureUnlock(bgmRequested && getMusicVolume() > 0 && !isMusicMuteClick);
+  }
 
+  // Explicit start from a trusted activation (e.g. splash «Играть» button click):
+  // marks BGM as requested and unlocks + starts audio synchronously inside the gesture.
+  function unlockFromGesture(): void {
+    if (isDocumentHidden()) return;
+    isBackgrounded = false;
+    configureAudioSession();
+    if (!hasAnyAudioEnabled()) return;
+    if (getMusicVolume() > 0) bgmRequested = true;
+    handleGestureUnlock(bgmRequested && getMusicVolume() > 0);
+  }
+
+  function handleGestureUnlock(shouldStartBgm: boolean): void {
     // Unified cross-platform recovery: if audio needs recovery after backgrounding/interruption,
     // clear immediately if the hardware clock is already advancing, or recreate synchronously if interrupted/closed/frozen.
     if (audioCtx && needsHardwareRecovery) {
@@ -703,9 +720,10 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
       void loadPlaceSfx(ctx);
     }
 
-    if (!isCtxRunning(ctx)) {
-      primeAudioHardware(ctx);
-    }
+    // Always start a 1-sample source inside the trusted gesture: WebKit lifts its
+    // user-gesture audio restriction when a node starts during activation, even if
+    // the context already reports 'running' while still muted.
+    primeAudioHardware(ctx);
 
     if (needsCtxResume(ctx)) {
       if (typeof ctx.resume === 'function') {
@@ -1039,6 +1057,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
 
   return {
     ensureAudio,
+    unlockFromGesture,
     prepareUnlock,
     clearBackgroundState,
     tryStartBgm,

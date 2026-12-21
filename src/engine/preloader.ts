@@ -7,9 +7,11 @@ export interface SplashPreloaderOptions {
   loaderFillRight: HTMLElement | null;
   loaderStatusEl: HTMLElement | null;
   loaderPctEl: HTMLElement | null;
+  playBtn?: HTMLElement | null;
   onBgmBytes?: (buf: ArrayBuffer) => void;
   onPlaceSfxBytes?: (buf: ArrayBuffer) => void;
   onReady?: () => void;
+  onStart?: () => void;
   onHidden?: () => void;
 }
 
@@ -72,13 +74,16 @@ export function runSplashPreloader({
   loaderFillRight,
   loaderStatusEl,
   loaderPctEl,
+  playBtn,
   onBgmBytes,
   onPlaceSfxBytes,
   onReady,
+  onStart,
   onHidden,
 }: SplashPreloaderOptions): void {
   if (!loaderScreen) {
     if (onReady) onReady();
+    if (onStart) onStart();
     if (onHidden) onHidden();
     return;
   }
@@ -159,19 +164,40 @@ export function runSplashPreloader({
   let finished = false;
   let lastTime = performance.now();
 
+  const hideSplash = (): void => {
+    loaderScreen.classList.add('done');
+    window.setTimeout(() => {
+      loaderScreen.classList.add('hidden');
+      if (onHidden) onHidden();
+    }, 440);
+  };
+
   const completeSplash = (): void => {
     if (finished) return;
     finished = true;
     updateVisuals(100);
     if (loaderTrackWrap) loaderTrackWrap.classList.add('met');
     if (onReady) onReady();
-    window.setTimeout(() => {
-      loaderScreen.classList.add('done');
+    if (!playBtn) {
       window.setTimeout(() => {
-        loaderScreen.classList.add('hidden');
-        if (onHidden) onHidden();
-      }, 440);
-    }, 450);
+        if (onStart) onStart();
+        hideSplash();
+      }, 450);
+      return;
+    }
+    // Wait for a trusted tap: iOS Safari only unlocks audio inside a real click/touchend
+    window.setTimeout(() => {
+      loaderScreen.classList.add('ready');
+      playBtn.classList.remove('hidden');
+      try { playBtn.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }, 380);
+    let started = false;
+    playBtn.addEventListener('click', () => {
+      if (started) return;
+      started = true;
+      if (onStart) onStart();
+      hideSplash();
+    });
   };
 
   const failSafe = window.setTimeout(() => {

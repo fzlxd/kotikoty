@@ -584,7 +584,7 @@ describe('background audio lifecycle', () => {
     audio.setBgmRawBytes(new Uint8Array([2, 3, 4, 5]).buffer);
 
     audio.prepareUnlock();
-    dispatchWindowEvent('pointerdown');
+    dispatchWindowEvent('click');
     await flush();
     expect(contexts.length).toBe(1);
     expect(contexts[0].state).toBe('running');
@@ -641,5 +641,81 @@ describe('background audio lifecycle', () => {
     const lastBgmStart = contexts[0].bufferSources.filter((s) => s.loop).pop();
     expect(lastBgmStart).toBeDefined();
     expect(lastBgmStart?.start).toHaveBeenCalledWith(0, expect.closeTo(6.4, 2));
+  });
+
+  it('ignores pointerdown/touchstart (invalid iOS activations) and unlocks only on touchend/click', async () => {
+    let gestureActive = false;
+    const { bgmEl, contexts, dispatchWindowEvent } = setupAudioEnv(false, {
+      initialState: 'suspended',
+      decodeImpl: async () => makeAudioBuffer(10),
+      resumeImpl: async (ctx) => {
+        if (!gestureActive) return; // iOS keeps context suspended outside trusted activation
+        ctx.state = 'running';
+        ctx.emitState('running');
+      },
+    });
+    const audio = createAudioManager({
+      getMusicVolume: () => 0.55,
+      getSfxVolume: () => 0.55,
+      bgmAudioEl: bgmEl,
+    });
+    audio.setBgmRawBytes(new Uint8Array([1, 1, 2, 3]).buffer);
+
+    audio.tryStartBgm();
+    await flush();
+    const ctx = contexts[0];
+    ctx.resume.mockClear();
+
+    dispatchWindowEvent('pointerdown');
+    dispatchWindowEvent('touchstart');
+    await flush();
+    expect(ctx.resume).not.toHaveBeenCalled();
+    expect(contexts.length).toBe(1);
+
+    gestureActive = true;
+    dispatchWindowEvent('touchend');
+    await flush();
+    expect(ctx.state).toBe('running');
+    expect(ctx.bufferSources.some((s) => s.loop)).toBe(true);
+  });
+
+  it('unlockFromGesture primes, resumes, and starts BGM from the splash «Играть» tap', async () => {
+    const { bgmEl, contexts } = setupAudioEnv(false, {
+      initialState: 'suspended',
+      decodeImpl: async () => makeAudioBuffer(10),
+    });
+    const audio = createAudioManager({
+      getMusicVolume: () => 0.55,
+      getSfxVolume: () => 0.55,
+      bgmAudioEl: bgmEl,
+    });
+    audio.setBgmRawBytes(new Uint8Array([7, 7, 8, 9]).buffer);
+
+    audio.unlockFromGesture();
+    expect(contexts.length).toBe(1);
+    // 1-sample primer started synchronously inside the gesture
+    expect(contexts[0].bufferSources.some((s) => !s.loop && s.start.mock.calls.length > 0)).toBe(true);
+    expect(contexts[0].resume).toHaveBeenCalled();
+    await flush();
+    expect(contexts[0].state).toBe('running');
+    expect(contexts[0].bufferSources.some((s) => s.loop)).toBe(true);
+  });
+
+  it('unlockFromGesture keeps BGM silent when music is muted but still unlocks SFX', async () => {
+    const { bgmEl, contexts, play } = setupAudioEnv(false, {
+      initialState: 'suspended',
+      decodeImpl: async () => makeAudioBuffer(10),
+    });
+    const audio = createAudioManager({
+      getMusicVolume: () => 0,
+      getSfxVolume: () => 0.55,
+      bgmAudioEl: bgmEl,
+    });
+
+    audio.unlockFromGesture();
+    await flush();
+    expect(contexts[0].state).toBe('running');
+    expect(contexts[0].bufferSources.some((s) => s.loop)).toBe(false);
+    expect(play).not.toHaveBeenCalled();
   });
 });

@@ -151,6 +151,7 @@ const loaderFillLeft = document.getElementById('loader-fill-left');
 const loaderFillRight = document.getElementById('loader-fill-right');
 const loaderStatusEl = document.getElementById('loader-status');
 const loaderPctEl = document.getElementById('loader-pct');
+const loaderPlayBtn = document.getElementById('loader-play-btn');
 const settingsUpdateBtn = document.getElementById('settings-update-btn');
 const settingsUpdateDotEl = document.getElementById('settings-update-dot');
 const appVersionEl = document.getElementById('app-version');
@@ -1856,18 +1857,20 @@ runSplashPreloader({
   loaderFillRight,
   loaderStatusEl,
   loaderPctEl,
+  playBtn: loaderPlayBtn,
   onBgmBytes: (buf) => audio.setBgmRawBytes(buf),
   onPlaceSfxBytes: (buf) => audio.setPlaceSfxRawBytes(buf),
   onReady: () => {
-    splashReady = true;
     void nativeBridge.hideNativeSplash();
     fx.resize();
     renderTray();
-    if (!document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus())) {
-      audio.clearBackgroundState();
-    }
-    audio.tryStartBgm();
     appUpdater.start();
+  },
+  onStart: () => {
+    // Runs synchronously inside the «Играть» click: a trusted activation for iOS Safari audio
+    splashReady = true;
+    audio.unlockFromGesture();
+    nativeBridge.hapticUiTap();
   },
   onHidden: () => {
     if (!playerName) openNameModal({ mode: 'onboard' });
