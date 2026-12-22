@@ -1,4 +1,5 @@
 import type { CelebrationBanner, LeaderboardEntry } from '../types/game';
+import { TOP_LIMIT } from '../core/leaderboard';
 import { CAT_PALETTES } from '../core/constants';
 import { sanitizePlayerName } from '../platform/storage';
 
@@ -9,7 +10,6 @@ export interface CatTileOptions {
 
 export interface ScoreAnimator {
   sync(targetScore: number, targetBest: number, instant?: boolean): void;
-  cancel(): void;
 }
 
 export function createCatTileElement(
@@ -43,8 +43,6 @@ export function createCatTileElement(
 
 export function triggerElementAnim(el: HTMLElement | null, cls: string): void {
   if (!el) return;
-  el.classList.remove(cls);
-  void el.offsetWidth;
   el.classList.add(cls);
 }
 
@@ -77,7 +75,7 @@ export function renderLeaderboardList(
     if (activeId && entry.id) return entry.id === activeId;
     return Boolean(activeKey) && entry.name.toLowerCase() === activeKey;
   };
-  const top = leaderboard.slice(0, 10);
+  const top = leaderboard.slice(0, TOP_LIMIT);
   const activeIdx = leaderboard.findIndex(isEntryMe);
 
   const buildRow = (entry: LeaderboardEntry, rankNum: number): HTMLLIElement => {
@@ -134,7 +132,7 @@ export function renderLeaderboardList(
     listEl.appendChild(buildRow(entry, idx + 1));
   });
 
-  if (activeIdx >= 10) {
+  if (activeIdx >= TOP_LIMIT) {
     const sep = document.createElement('li');
     sep.className = 'lb-separator';
     sep.setAttribute('aria-hidden', 'true');
@@ -145,7 +143,7 @@ export function renderLeaderboardList(
     activeIdx === -1 &&
     options.playerEntry &&
     typeof options.playerRank === 'number' &&
-    options.playerRank > 10
+    options.playerRank > TOP_LIMIT
   ) {
     const sep = document.createElement('li');
     sep.className = 'lb-separator';
@@ -256,12 +254,6 @@ export function createScoreAnimator(scoreEl: HTMLElement, bestEl: HTMLElement): 
         }
       };
       rafId = requestAnimationFrame(tick);
-    },
-    cancel(): void {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
     },
   };
 }

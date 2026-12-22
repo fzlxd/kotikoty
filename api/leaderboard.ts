@@ -1,7 +1,7 @@
+import { MAX_AVATAR_INDEX, PUBLIC_API_ORIGIN, TOP_LIMIT } from '../src/core/leaderboard.js';
 import { Redis } from '@upstash/redis';
 import { metric } from '@vercel/functions';
 import {
-  TOP_LIMIT,
   computeCompositeScore,
   hashSecret,
   isValidPlayerId,
@@ -21,7 +21,7 @@ const RATE_LIMIT_GET = 120;
 const RATE_LIMIT_POST = 30;
 
 const ALLOWED_ORIGINS = new Set([
-  'https://kotikoty.vercel.app',
+  PUBLIC_API_ORIGIN,
   'capacitor://localhost',
   'https://localhost',
 ]);
@@ -111,7 +111,7 @@ function parseStoredProfile(raw: unknown): StoredLeaderboardProfile | null {
     name: cleanName,
     score: Math.max(0, Math.round(score)),
     maxCombo: Math.max(0, Math.round(maxCombo)),
-    avatar: Math.max(0, Math.min(4, Math.round(avatar))),
+    avatar: Math.max(0, Math.min(MAX_AVATAR_INDEX, Math.round(avatar))),
     updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : '',
   };
 }

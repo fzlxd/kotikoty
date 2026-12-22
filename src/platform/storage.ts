@@ -4,8 +4,6 @@ import {
   DEFAULT_HAPTICS_ENABLED,
   DEFAULT_MUSIC_VOL,
   DEFAULT_SFX_VOL,
-  MAX_PLAUSIBLE_COMBO,
-  MAX_PLAUSIBLE_SCORE,
   STORAGE_KEYS,
   USER_RESET_EPOCH,
 } from '../core/constants';
@@ -15,6 +13,7 @@ import {
   unwrapSignedPayload,
   wrapSignedPayload,
 } from '../core/integrity';
+import { MAX_PLAUSIBLE_COMBO, MAX_PLAUSIBLE_SCORE } from '../core/leaderboard';
 import { sanitizePlayerName } from '../core/playerName';
 import { containsProfanity } from '../core/profanity';
 

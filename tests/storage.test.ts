@@ -1,3 +1,4 @@
+import { loadPlayer } from '../src/platform/player';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as constants from '../src/core/constants';
 import { STORAGE_KEYS } from '../src/core/constants';
@@ -57,6 +58,16 @@ describe('real-only leaderboard storage & legacy migration', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it.each([[400, 230], [230, 400]])('repairs interrupted best/row writes (%i, %i)', (best, row) => {
+    savePlayerName('Кот');
+    saveBestScore(best);
+    upsertPlayerScore([], 'Кот', row, 3, 2);
+    const player = loadPlayer();
+    expect(player.best).toBe(400);
+    expect(loadBestScore()).toBe(400);
+    expect(getLeaderboardEntry(loadLeaderboard(), player.name)).toMatchObject({ score: 400, maxCombo: 3 });
   });
 
   it('does not expose any starter or seeded leaderboard constant', () => {

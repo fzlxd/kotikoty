@@ -1,4 +1,4 @@
-import { MAX_BUBBLES } from '../core/constants';
+import { createEffectBudget, effectScale } from './effectBudget';
 
 interface Particle {
   x: number;
@@ -86,7 +86,7 @@ export function createFxManager({
   isInputBlocked,
   isDragging,
 }: FxManagerOptions): FxManager {
-  const fxCtx = fxCanvas.getContext('2d')!;
+  const fxCtx = fxCanvas.getContext('2d');
   const bubbleCtx = bubbleCanvas ? bubbleCanvas.getContext('2d') : null;
 
   let particles: Particle[] = [];
@@ -99,9 +99,8 @@ export function createFxManager({
   let lastBubbleTime = 0;
 
   const pointerTrails = new Map<number, PointerTrailState>();
-  const isLowPower = (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 4) <= 4)
-    || Boolean(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches);
-  const bubbleBudget = isLowPower ? Math.min(MAX_BUBBLES, 95) : MAX_BUBBLES;
+  const cores = navigator.hardwareConcurrency || 4;
+  const budget = createEffectBudget(cores);
 
   let boardW = 1;
   let boardH = 1;
@@ -167,24 +166,26 @@ export function createFxManager({
 
   const bubbleSprite = createBubbleSprite();
 
+  function resizeSurface(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D,
+    width: number, height: number, scale: number): void {
+    const w = Math.max(1, Math.round(width * scale));
+    const h = Math.max(1, Math.round(height * scale));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    ctx.setTransform(w / width, 0, 0, h / height, 0, 0);
+  }
+
   function resize(): void {
     const bRect = boardEl.getBoundingClientRect();
-    const rawDpr = window.devicePixelRatio || 1;
-    const fxDpr = Math.min(rawDpr, 2);
-    const bubbleDpr = isLowPower ? Math.min(rawDpr, 1.5) : Math.min(rawDpr, 2);
+    const vRect = bubbleCanvas?.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
     boardW = Math.max(1, bRect.width);
     boardH = Math.max(1, bRect.height);
-    fxCanvas.width = Math.max(1, Math.round(boardW * fxDpr));
-    fxCanvas.height = Math.max(1, Math.round(boardH * fxDpr));
-    fxCtx.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
-
-    if (bubbleCanvas && bubbleCtx) {
-      const vRect = bubbleCanvas.getBoundingClientRect();
+    if (fxCtx) resizeSurface(fxCanvas, fxCtx, boardW, boardH, Math.min(dpr, 2));
+    if (bubbleCanvas && bubbleCtx && vRect) {
       bubbleW = Math.max(1, vRect.width || window.innerWidth);
       bubbleH = Math.max(1, vRect.height || window.innerHeight);
-      bubbleCanvas.width = Math.max(1, Math.round(bubbleW * bubbleDpr));
-      bubbleCanvas.height = Math.max(1, Math.round(bubbleH * bubbleDpr));
-      bubbleCtx.setTransform(bubbleDpr, 0, 0, bubbleDpr, 0, 0);
+      resizeSurface(bubbleCanvas, bubbleCtx, bubbleW, bubbleH, effectScale(bubbleW, bubbleH, dpr, cores));
     }
   }
 
@@ -203,6 +204,7 @@ export function createFxManager({
   }
 
   function stepParticles(now: number): void {
+    if (!fxCtx) return;
     const dt = Math.min(0.05, Math.max(0, (now - lastParticleTime) / 1000));
     lastParticleTime = now;
     fxCtx.clearRect(0, 0, boardW, boardH);
@@ -251,6 +253,7 @@ export function createFxManager({
   }
 
   function spawnAllClearCelebration(): void {
+    if (!fxCtx) return;
     const rect = boardEl.getBoundingClientRect();
     const palette = ['#C3EAFF', '#DFD0FF', '#FFD3A5', '#FFFFFF', '#F6C868'];
     for (let i = 0; i < 42; i++) {
@@ -335,11 +338,12 @@ export function createFxManager({
       bubbleRafId = null;
       return;
     }
+    budget.observe(now - lastBubbleTime);
     const dt = Math.min(0.05, Math.max(0, (now - lastBubbleTime) / 1000));
     lastBubbleTime = now;
     bubbleCtx.clearRect(0, 0, bubbleW, bubbleH);
 
-    const aliveRings: CenterRing[] = [];
+    let ringCount = 0;
     for (let i = 0; i < centerRings.length; i++) {
       const ring = centerRings[i];
       ring.life += dt;
@@ -360,11 +364,11 @@ export function createFxManager({
       bubbleCtx.arc(ring.x, ring.y, Math.max(1, r - 2), 0, Math.PI * 2);
       bubbleCtx.stroke();
       bubbleCtx.restore();
-      aliveRings.push(ring);
+      centerRings[ringCount++] = ring;
     }
-    centerRings = aliveRings;
+    centerRings.length = ringCount;
 
-    const alive: SoapBubble[] = [];
+    let alive = 0;
     for (let i = 0; i < bubbles.length; i++) {
       const b = bubbles[i];
       b.life += dt;
@@ -377,9 +381,9 @@ export function createFxManager({
       b.y += b.vy * dt;
       b.hueAngle += b.hueSpeed * dt;
       drawSoapBubble(bubbleCtx, b, b.life / b.maxLife);
-      alive.push(b);
+      bubbles[alive++] = b;
     }
-    bubbles = alive;
+    bubbles.length = alive;
 
     if (bubbles.length > 0 || centerRings.length > 0) {
       bubbleRafId = requestAnimationFrame(stepBubbles);
@@ -436,8 +440,8 @@ export function createFxManager({
       });
     }
 
-    if (bubbles.length > bubbleBudget) {
-      bubbles.splice(0, bubbles.length - bubbleBudget);
+    if (bubbles.length > budget.limit) {
+      bubbles.splice(0, bubbles.length - budget.limit);
     }
     ensureBubbleLoop();
   }
@@ -466,7 +470,7 @@ export function createFxManager({
     centerRings = [];
     bubbles = [];
     bubbleCtx?.clearRect(0, 0, bubbleW, bubbleH);
-    fxCtx.clearRect(0, 0, boardW, boardH);
+    fxCtx?.clearRect(0, 0, boardW, boardH);
   }
 
   function clearTrails(): void {
@@ -475,7 +479,7 @@ export function createFxManager({
 
   // Global passive tap bursts and interpolated pointer/drag soap-bubble trail
   window.addEventListener('pointerdown', (e: PointerEvent) => {
-    if (isInputBlocked()) return;
+    if (!bubbleCtx || isInputBlocked()) return;
     if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
     const burstCount = 5 + Math.floor(Math.random() * 3);
     spawnSoapBubbles(e.clientX, e.clientY, burstCount, {
@@ -492,7 +496,7 @@ export function createFxManager({
   }, { passive: true });
 
   window.addEventListener('pointermove', (e: PointerEvent) => {
-    if (isInputBlocked()) return;
+    if (!bubbleCtx || isInputBlocked()) return;
     if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
     const prev = pointerTrails.get(e.pointerId);
     if (!prev) {
@@ -513,7 +517,7 @@ export function createFxManager({
       return;
     }
 
-    const step = isPressed ? 16 : 30;
+    const step = (isPressed ? 16 : 30) * budget.trailSpacing;
     const total = prev.accumDist + segLen;
     if (total < step) {
       prev.x = e.clientX;

@@ -1,4 +1,4 @@
-# kotikoty — документация (`v1.6.0`)
+# kotikoty — документация (`v1.7.0`)
 
 Пазл-игра в стиле Block Blast (поле `8×8`) с пастельными 3D-котиками, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, выровненным звуком, автоматическими бесшовными обновлениями, онбордингом игрока с выбором котика, фильтром матов (RU/EN) и общей онлайн-таблицей лидеров (Топ-10) только для настоящих игроков.
 
@@ -9,7 +9,7 @@ kotikoty/
 ├── index.html                  # Точка входа с PWA/Apple мета-тегами и разметкой
 ├── AGENTS.md                   # Инструкции и 3-уровневые правила для ИИ-агентов (AAIF)
 ├── .github/workflows/ci.yml    # CI-проверка (typecheck, test:ci, build, hygiene & ESM guard)
-├── package.json                # Единый источник версии (1.6.0), скрипты и зависимости
+├── package.json                # Единый источник версии (1.7.0), скрипты и зависимости
 ├── tsconfig.json               # Строгий TypeScript 7-конфиг (включает src, api, tests)
 ├── vite.config.ts              # Vite 8 (base: './', __APP_VERSION__, генерация version.json & sw.js)
 ├── capacitor.config.ts         # Конфиг Capacitor 9 для iOS (SPM) и Android
@@ -26,10 +26,12 @@ kotikoty/
 │       │   └── place.wav       # Нормализованный звук постановки (-18.29 dBFS active RMS)
 │       └── images/cats/        # 5 спрайтов котиков (grey, orange, black, blue, lavender)
 ├── src/
-│   ├── main.ts                 # Оркестратор, состояние партии, ввод, импорт CSS
+│   ├── main.ts                 # Оркестратор, связи модулей, импорт CSS
 │   ├── vite-env.d.ts           # Типы Vite и __APP_VERSION__
 │   ├── types/game.ts           # Общие интерфейсы и типы
 │   ├── core/                   # Чистая платформо-независимая логика
+│   │   ├── match.ts            # Ход, очистка, серия, раздача и конец партии
+│   │   ├── leaderboard.ts      # Общие ограничения и контракт клиента и сервера
 │   │   ├── constants.ts        # Константы, 37 фигур, палитры, баннеры, USER_RESET_EPOCH
 │   │   ├── rules.ts            # Правила игры, очки, группировка очисток, баннеры
 │   │   ├── balance.ts          # Адаптивный генератор троек и проверка проходимости
@@ -37,20 +39,25 @@ kotikoty/
 │   │   ├── playerName.ts       # Общая проверка и очистка имени
 │   │   └── profanity.ts        # Общий клиент+сервер фильтр матов (RU/EN/транслит)
 │   ├── platform/               # Граница Web ↔ Native
+│   │   ├── player.ts           # Профиль и восстановление рекорда
 │   │   ├── storage.ts          # Санитизация имени, миграция, USER_RESET_EPOCH, настройки
 │   │   ├── leaderboardApi.ts   # Клиент /api/leaderboard с таймаутом и нормализацией
 │   │   ├── nativeBridge.ts     # Фасад Capacitor 9 (Haptics Вкл/Выкл, StatusBar, SplashScreen)
 │   │   └── updater.ts          # Автообновление в простое + индикатор во время партии + OtaAdapter
 │   ├── engine/                 # Движок эффектов, аудио и загрузки
 │   │   ├── gameTimers.ts       # Пауза и сброс таймеров партии
+│   │   ├── soundEffects.ts     # Звуки игровых событий
+│   │   ├── effectBudget.ts     # Лимиты частиц и разрешения canvas
 │   │   ├── audio.ts            # Кривая pow(v, 1.5), SFX-шина, автопауза и единое восстановление
 │   │   ├── fx.ts               # Два canvas: искры поля и спрайт мыльных пузыриков 96×96
 │   │   └── preloader.ts        # Взвешенная предзагрузка картинок, звука и шрифтов
-│   ├── ui/renderer.ts          # Безопасный DOM-рендер (textContent), попапы, баннеры, empty state
+│   ├── ui/                     # board/, dialogs/, lifecycle, settings, score, updates, elements, renderer
 │   └── styles/                 # tokens, board, tray, modals, loader, responsive
-├── tests/                      # Vitest-тесты (rules, balance, integrity, profanity, leaderboardApi, storage, updater, audio, gameTimers, haptics)
+├── scripts/                    # Проверка релиза и временных нативных проектов
+├── tests/                      # Vitest и браузерные проверки Playwright
 └── docs/
     ├── README.md               # Навигация и соглашения проекта
+    ├── STACK.md                # Выбор стека и замеры производительности
     ├── GAME_DESIGN.md          # Правила, баланс, очки, комбо-баннеры и Game Over
     ├── ARCHITECTURE.md         # Слои модулей, CSS, кроссбраузерность, обновления, API и звук
     ├── SECURITY.md             # Модель угроз, CSP, серверная валидация, XSS и целостность
@@ -83,7 +90,7 @@ npm run dev
 Проверки и production-сборка:
 
 ```bash
-npm run typecheck && npm run test:ci && npm run build
+npm run check && npm run cap:check && npm audit
 ```
 
 ## Правило сопровождения документации

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
-const MIN_NATIVE_VERSION = '1.0.0';
+const MIN_NATIVE_VERSION = '1.7.0';
 
 function collectDistFiles(dir: string, rootDir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {

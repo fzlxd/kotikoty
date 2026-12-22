@@ -1,6 +1,6 @@
 {
   "name": "kotikoty",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,21 +11,38 @@
     "test": "vitest",
     "test:ci": "vitest run",
     "cap:sync": "npm run build && npx cap sync",
-    "build:mobile": "npm run cap:sync"
+    "build:mobile": "npm run cap:sync",
+    "check": "npm run test:ci && npm run build && npm run verify:release",
+    "verify:release": "node scripts/verify-release.mjs",
+    "cap:check": "node scripts/check-mobile.mjs",
+    "test:perf": "node tests/browser/performance.mjs",
+    "test:browser": "node tests/browser/smoke.mjs"
   },
   "dependencies": {
-    "@capacitor/core": "^9.2.0",
-    "@capacitor/haptics": "^9.0.0",
-    "@capacitor/splash-screen": "^9.0.2",
-    "@capacitor/status-bar": "^9.0.2",
-    "@upstash/redis": "^1.41.1",
-    "@vercel/functions": "^4.0.5"
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/ios": "9.2.0",
+    "@capacitor/splash-screen": "9.0.3",
+    "@capacitor/status-bar": "9.0.3",
+    "@upstash/redis": "1.41.1",
+    "@vercel/functions": "4.0.7"
   },
   "devDependencies": {
-    "@capacitor/cli": "^9.2.0",
-    "@types/node": "^26.6.12",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "@capacitor/cli": "9.2.0",
+    "@types/node": "26.6.12",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": "26.x"
+  },
+  "packageManager": "npm@12.2.3",
+  "overrides": {
+    "@capacitor/cli@9.2.0": {
+      "plist": "5.2.2"
+    }
   }
 }

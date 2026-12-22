@@ -1,5 +1,5 @@
 import type { RunStats } from '../types/game';
-import { MAX_PLAUSIBLE_COMBO, MAX_PLAUSIBLE_SCORE } from './constants';
+import { MAX_PLAUSIBLE_COMBO, MAX_PLAUSIBLE_SCORE } from './leaderboard';
 import { calculateMoveScoring } from './rules';
 
 const INTEGRITY_SALT = 'kotikoty::v2::cat-paw-seal';

@@ -2,7 +2,7 @@
 
 Уютный пазл `8×8` в стиле Block Blast с пастельными 3D-котиками, комбо-баннерами, прозрачными мыльными пузыриками, выровненным звуком, общей онлайн-таблицей лидеров (Топ-10) и фильтром матов (RU/EN).
 
-- **Версия:** `v1.6.0` (единый стандарт [SemVer](docs/VERSIONING.md))
+- **Версия:** `v1.7.0` (единый стандарт [SemVer](docs/VERSIONING.md))
 - **Живая версия:** [https://kotikoty.vercel.app](https://kotikoty.vercel.app)
 - **Релизы:** [GitHub Releases](https://github.com/fzlxd/kotikoty/releases)
 
@@ -22,6 +22,10 @@
 - **Кроссбраузерность, PWA и готовность к App Store / Google Play:** `manifest.webmanifest` с раздельными `any`/`maskable` иконками `192/512`, `apple-touch-icon`, `vh`/`dvh`-фолбеки, `16px` инпут без автозума на iOS, `-webkit-*` и Firefox-префиксы, `safe-area-inset-*`, адаптация под iPhone SE, iPhone 15/16, Pro Max, Android, iPad, landscape и desktop, а также мост **Capacitor 9** (`@capacitor/haptics`, `@capacitor/status-bar`, `@capacitor/splash-screen`).
 - **Безопасность и CI:** строгий `Content-Security-Policy` (`worker-src 'self'`, `manifest-src 'self'`, `upgrade-insecure-requests`), `COOP`/`CORP`, расширенная `Permissions-Policy`, нулевой `innerHTML`, санитизация имён, подписанный конверт `localStorage`, авторитетный `runLedger` и GitHub Actions CI-проверка (`.github/workflows/ci.yml`).
 
+## Быстродействие и поддержка устройств
+
+Сравнение с Phaser, Godot, Flutter и React Native, методика замеров и ограничения перечислены в [STACK.md](docs/STACK.md). При просадках частоты кадров игра сокращает количество декоративных пузырьков. Положение фигур и подсчёт очков от частоты кадров не зависят.
+
 ## Почему такой стек
 - **TypeScript 7 (`strict`)** — ловит ошибки логики и типов до сборки, упрощает рефакторинг и развитие игры.
 - **Vite 8** — мгновенный dev-сервер и компактный бандл (`base: './'` одинаково работает на Vercel и внутри iOS/Android WebView).
@@ -30,12 +34,17 @@
 
 ## Команды
 ```bash
-npm install          # установить зависимости
+nvm use              # Node.js 26 LTS из .nvmrc
+npm ci               # точные версии из package-lock.json
 npm run dev          # локальный сервер разработки
 npm run typecheck    # проверка типов TypeScript
 npm run test:ci      # автотесты Vitest
 npm run build        # production-сборка в dist/
 npm run preview      # локальный предпросмотр dist/
+npm run check        # тесты, сборка, зависимости модулей, бюджет JS и манифест
+npm run cap:check    # временные проекты iOS и Android после сборки
+npm run test:browser # Chrome с обычными и ограниченными возможностями
+npm run test:perf    # отдельный терминал при запущенном preview, нужен Chrome
 npm run cap:sync     # сборка + синхронизация с Capacitor (после cap add ios/android)
 ```
 
@@ -44,12 +53,12 @@ npm run cap:sync     # сборка + синхронизация с Capacitor (�
 - `public/` — статические ресурсы (`assets/audio`, `assets/images/cats`, `icons`, `manifest.webmanifest`).
 - `api/` — серверные функции Vercel (`leaderboard.ts`, `_leaderboardLogic.ts`) с Upstash Redis.
 - `src/types/` — общие TypeScript-типы.
-- `src/core/` — чистая игровая логика (`constants`, `rules`, `balance`, `integrity`, `profanity`).
-- `src/platform/` — платформенный слой (`storage`, `nativeBridge`, `updater`, `leaderboardApi`).
-- `src/engine/` — аудио, частицы/мыльные пузырики и загрузчик (`audio`, `fx`, `gameTimers`, `preloader`).
-- `src/ui/` — чистый DOM-рендерер (`renderer`).
+- `src/core/` — чистая игровая логика (`match`, `leaderboard`, `constants`, `rules`, `balance`, `integrity`, `profanity`).
+- `src/platform/` — платформенный слой (`player`, `storage`, `nativeBridge`, `updater`, `leaderboardApi`).
+- `src/engine/` — аудио, частицы/мыльные пузырики и загрузчик (`audio`, `soundEffects`, `effectBudget`, `fx`, `gameTimers`, `preloader`).
+- `src/ui/` — поле и ввод (`board/`), окна и рейтинг (`dialogs/`), настройки, пауза, счёт, обновления и DOM-рендерер.
 - `src/styles/` — модульные стили, токены, анимации и responsive-адаптация под Apple/Android/Desktop.
-- `tests/` — Vitest unit-тесты (`rules`, `balance`, `integrity`, `profanity`, `leaderboardApi`, `storage`, `updater`, `audio`, `gameTimers`, `haptics`).
+- `tests/` — модульные тесты Vitest и сценарии Playwright в `browser/`.
 - `.github/workflows/ci.yml` — CI-проверка типов, тестов, сборки, ESM-импортов и гигиены продакшена.
 - `AGENTS.md` — компактный стандарт инструкций для ИИ-агентов (AAIF).
 - `docs/` — подробная документация: [README](docs/README.md), [GAME_DESIGN](docs/GAME_DESIGN.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [SECURITY](docs/SECURITY.md), [VERSIONING](docs/VERSIONING.md), [MOBILE_ROADMAP](docs/MOBILE_ROADMAP.md), [CHANGELOG](docs/CHANGELOG.md).

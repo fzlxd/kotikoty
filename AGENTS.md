@@ -3,10 +3,11 @@
 Pastel 8×8 Block Blast puzzle game (Russian UI). Web/PWA deployed to Vercel (`https://kotikoty.vercel.app`) with automatic idle/refresh seamless updates (`sw.js` + `version.json`), shared global Top-10 leaderboard (`Upstash Redis` `fra1` via `/api/leaderboard`), RU/EN profanity filter, and structured for Capacitor 9 packaging (iOS App Store & Google Play).
 
 ## Stack
+- **Node.js 26 LTS** (see .nvmrc), npm ci. Keep build and CI on the same major.
 - **TypeScript 7** (`strict`, `noUnusedLocals`, `noUnusedParameters`)
 - **Vite 8** (`base: './'`, build-generated `dist/version.json` & `dist/sw.js`)
 - **Vitest 5** (unit tests in `tests/`)
-- **Capacitor 9** (`@capacitor/core`, `haptics`, `status-bar`, `splash-screen`)
+- **Capacitor 9** (`@capacitor/core`, `android`, `ios`, `haptics`, `status-bar`, `splash-screen`)
 - **Vercel Functions + Upstash Redis** (`@upstash/redis`, `@vercel/functions`)
 
 ## Commands
@@ -15,14 +16,19 @@ npm run dev          # Vite dev server (SW disabled in DEV for clean HMR)
 npm run typecheck    # tsc --noEmit
 npm run test:ci      # vitest run
 npm run build        # tsc --noEmit && vite build -> dist/ (+ version.json & sw.js)
+npm run check        # unit tests, typed build, layer/cycle, size and release checks
+npm run cap:check    # temporary Android/iOS sync and iOS plist round trip after build
+npm run test:browser # muted Chrome with and without storage and canvas after build
+npm run test:perf    # muted Chrome on local preview, 1x and 6x CPU slowdown
 npm run cap:sync     # build + npx cap sync (after cap add ios/android)
 ```
 
 ## Architecture Boundaries
-- `src/core/` (`constants`, `rules`, `balance`, `integrity`, `playerName`, `profanity`): **pure game logic only**. Never import DOM APIs, `window`, or Capacitor here (`profanity.ts` is shared between client and `api/`).
+- `src/core/` (`match`, `leaderboard`, `constants`, `rules`, `balance`, `integrity`, `playerName`, `profanity`): **pure game logic only**. Never import DOM APIs, `window`, or Capacitor here (`profanity.ts` is shared between client and `api/`).
 - `api/` (`leaderboard.ts`, `_leaderboardLogic.ts`): Node.js Vercel Functions backed by Upstash Redis (`KV_REST_API_URL` / `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_*`). Underscore-prefixed helpers are not HTTP routes.
-- `src/platform/` (`storage`, `nativeBridge`, `updater`, `leaderboardApi`): Web ↔ Native boundary. All persistence, sanitization, reset epoch, haptics, global API sync, and seamless update lifecycle go through here.
-- `src/engine/` (`audio`, `fx`, `gameTimers`, `preloader`): media, dual-canvas soap bubbles/particles, and weighted preloader.
+- `src/platform/` (`player`, `storage`, `nativeBridge`, `updater`, `leaderboardApi`): Web ↔ Native boundary. All persistence, sanitization, reset epoch, haptics, global API sync, and seamless update lifecycle go through here.
+- `src/engine/` (`audio`, `soundEffects`, `effectBudget`, `fx`, `gameTimers`, `preloader`): media, dual-canvas soap bubbles/particles, and weighted preloader.
+- `src/main.ts` connects the features. Keep match transitions in `core/match.ts`, pointer input and previews in `ui/board/`, profile and leaderboard views in `ui/dialogs/`, and background handling in `ui/lifecycle.ts`.
 - `src/ui/renderer.ts`: DOM construction via `createElement` + `textContent` only.
 - `public/`: static assets loaded with relative `./` paths (`./assets/...`, `./icons/...`, `./manifest.webmanifest`). Do NOT place runtime files in root `assets/`.
 - `src/styles/`: imported inside `src/main.ts` in strict order (`tokens` → `board` → `tray` → `modals` → `loader` → `responsive`).
@@ -54,5 +60,5 @@ npm run cap:sync     # build + npx cap sync (after cap add ios/android)
 - **Pause regression checks.** After «Играть», keep `#pause-dialog` modal until «Продолжить». Preserve underlying dialogs and volume settings. Cancel pending drags and freeze gameplay delays through `GameTimers`. Focus, Escape and unrelated touches must leave audio suspended. Check mid-clear and game-over delays, SFX-only mode and combined music + SFX peaks at 100%.
 - **Audio loudness & background pause:** Reference is `bgm.mp3` (`-18.42 dBFS` active RMS). `place.wav` is DSP-normalized (`-18.29 dBFS`). BGM & SFX share `sliderToGain(v) = v^1.5` (`0%=-Inf, 1%=-60dB, 50%=-9.03dB, 100%=0dB`). New SFX must route through `sfxPreBus` and match `-18.4 ± 1.5 dBFS` active RMS without clipping. Always pause BGM and suspend `AudioContext` on `visibilitychange` (`hidden`), `blur`, `pagehide`, and `freeze` (`suspendForBackground` / `resumeFromBackground` + `resume` event, gated by `splashReady`). Use unified behavior-based recovery for all browsers/devices (no UA sniffing): splash ends with the `#loader-play-btn` «Играть» button whose `click` calls `audio.unlockFromGesture()` synchronously (trusted activation for iOS Safari), unlock listeners only on trusted activations `touchend`/`click`/`keydown` (never `pointerdown`/`touchstart`/`pointerup`), 1-sample primer on every unlock gesture, feature-detect `navigator.audioSession.type = 'playback'`, universal 1-sample primer, delayed `150ms` `suspend()→resume()` kick guarded by `isPerformingPipelineKick` and clock progress, `260ms` `currentTime` clock watchdog, synchronous recreation on gesture for `'interrupted'`/`'closed'`/frozen-`'running'` contexts (`600ms` cooldown), preserve BGM offset, arm unlock even when only SFX is enabled, clear failed decode promises, and keep `if (req.headers.has('range')) return;` in `sw.js`.
 - **Visual placement, perf & cross-browser invariants:** `#banner-layer` lives inside `.board-stage` (`top: -38px` desktop, `-30px` small phones, `-12px` landscape); per-tile drag shine uses `.drag-piece .cat-tile.will-clear`; keep hot animations GPU-only (`transform`, `opacity`). Keep double-tap/pinch zoom permanently disabled (`touch-action: manipulation` on `html, body, button, input, label`, `touch-action: none` on board/tray/loader, `touch-action: pan-y` on scrollable modal lists, Safari `gesture*` / multi-touch / `dblclick` guards, `visualViewport` resize invalidation). Provide `vh` fallbacks before `dvh` (`@supports (height: 100dvh)`), `button, input { font-family: inherit }`, `font-size >= 16px` on text inputs (prevents iOS Safari zoom), `-webkit-text-fill-color: transparent` + `text-shadow: none` on gradient text, standard `font-weight` (`700/800/900`), `-webkit-clip-path`, `::-moz-range-track`, guard `ctx.roundRect`, and separate `"any"` / `"maskable"` entries in `public/manifest.webmanifest`.
-- **Docs & silent verification before releasing:** Follow [docs/VERSIONING.md](docs/VERSIONING.md), update `README.md`, `AGENTS.md`, and affected files in `docs/`, prepend a «было → стало» entry in `docs/CHANGELOG.md`, run `npm run typecheck && npm run test:ci && npm run build && npm audit`, check `dist/version.json` + `dist/sw.js`, and verify the live site silently (`--mute-audio`) with positive + negative/edge-case tests, screenshot inspection, and clean Redis (zero QA entries left).
+- **Docs & silent verification before releasing:** Follow [docs/VERSIONING.md](docs/VERSIONING.md), update `README.md`, `AGENTS.md`, and affected files in `docs/`, prepend a «было → стало» entry in `docs/CHANGELOG.md`, run `npm run typecheck && npm run test:ci && npm run build && npm audit`, run `npm run verify:release` + `npm run cap:check`, check `dist/version.json` + `dist/sw.js`, and verify the live site silently (`--mute-audio`) with positive + negative/edge-case tests, screenshot inspection, and clean Redis (zero QA entries left).
 - **Single-trunk architecture & zero dead code:** Keep dependencies unidirectional (`types`/`core` → `platform` → `engine` → `ui` → `main.ts`), prefer feature/behavior detection over UA sniffing in `src/engine/`, integrate every change cleanly into existing pipelines, and remove dead parameters, duplicates, unused exports, and stray files immediately.

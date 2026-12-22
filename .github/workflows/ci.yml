@@ -6,74 +6,20 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
-
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run test:ci
-      - run: npm run build
-
-      - name: Production hygiene & update-artifact guard
-        run: |
-          test -f dist/version.json
-          test -f dist/sw.js
-          node -e "
-            const fs = require('node:fs');
-            const path = require('node:path');
-            const html = fs.readFileSync('dist/index.html', 'utf8');
-            if (/\\sstyle=\\s*[\"']/i.test(html)) throw new Error('Inline style attribute found in dist/index.html');
-            if (/<script(?![^>]*\\bsrc=)[^>]*>/i.test(html)) throw new Error('Inline script tag found in dist/index.html');
-            const version = JSON.parse(fs.readFileSync('dist/version.json', 'utf8'));
-            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-            if (version.version !== pkg.version) throw new Error('version.json mismatch');
-            const sw = fs.readFileSync('dist/sw.js', 'utf8');
-            if (!sw.includes(\"/api/\")) throw new Error('dist/sw.js is missing /api/ bypass');
-            if (!sw.includes(\"req.headers.has('range')\")) throw new Error('dist/sw.js is missing Range request bypass');
-            if (!sw.includes(\"cache: 'reload'\")) throw new Error('dist/sw.js is missing cache: reload precache');
-            for (const f of fs.readdirSync('api').filter((n) => n.endsWith('.ts'))) {
-              const src = fs.readFileSync(path.join('api', f), 'utf8');
-              const matches = src.matchAll(/from\\s+['\"](\\.\\.?\\/[^'\"]+)['\"]/g);
-              for (const m of matches) {
-                if (!m[1].endsWith('.js')) throw new Error('Extensionless ESM import in api/' + f + ': ' + m[1]);
-              }
-            }
-            const layerRank = { types: 0, core: 1, platform: 2, engine: 3, ui: 4, main: 5 };
-            const layerOf = (p) => {
-              const n = p.split(path.sep).join('/');
-              if (n.startsWith('src/types/')) return 'types';
-              if (n.startsWith('src/core/')) return 'core';
-              if (n.startsWith('src/platform/')) return 'platform';
-              if (n.startsWith('src/engine/')) return 'engine';
-              if (n.startsWith('src/ui/')) return 'ui';
-              if (n === 'src/main.ts') return 'main';
-              return null;
-            };
-            const walkTs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-              const p = path.join(dir, e.name);
-              return e.isDirectory() ? walkTs(p) : (e.name.endsWith('.ts') ? [p] : []);
-            });
-            for (const f of walkTs('src')) {
-              const fromLayer = layerOf(f);
-              if (!fromLayer) continue;
-              const src = fs.readFileSync(f, 'utf8');
-              for (const m of src.matchAll(/from\\s+['\"](\\.\\.?\\/[^'\"]+)['\"]/g)) {
-                const target = path.normalize(path.join(path.dirname(f), m[1])).replace(/\\.js$/, '') + '.ts';
-                const toLayer = layerOf(target);
-                if (toLayer && layerRank[toLayer] > layerRank[fromLayer]) {
-                  throw new Error('Layer violation: ' + f + ' (' + fromLayer + ') -> ' + target + ' (' + toLayer + ')');
-                }
-              }
-            }
-          "
-          ! grep -rnE "STARTER_LEADERBOARD|update-toast|haptics-slider" src/ public/ index.html dist/
-          ! grep -rnE "isIosWebKit|console\\.log|@ts-ignore|@ts-expect-error" src/ api/
-          ! grep -rnE "^[[:space:]]*(-webkit-)?backdrop-filter[[:space:]]*:" src/styles/
+      - run: npm run check
+      - run: npm run test:browser
+      - run: npm run cap:check
+      - run: npm audit --omit=dev

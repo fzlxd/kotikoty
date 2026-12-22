@@ -4,14 +4,11 @@ export const GRID_SIZE = 8;
 export const ALL_CLEAR_BONUS = 360;
 export const COMBO_GRACE_MOVES = 3;
 export const MAX_BUBBLES = 150;
-export const MAX_PLAUSIBLE_SCORE = 500000;
-export const MAX_PLAUSIBLE_COMBO = 200;
 
 export const DEFAULT_MUSIC_VOL = 0.55;
 export const DEFAULT_SFX_VOL = 0.55;
 export const DEFAULT_HAPTICS_ENABLED = true;
 
-export const PUBLIC_API_ORIGIN = 'https://kotikoty.vercel.app';
 export const USER_RESET_EPOCH = '2026-12-20-1';
 
 export const STORAGE_KEYS = Object.freeze({

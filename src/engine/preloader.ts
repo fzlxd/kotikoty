@@ -94,13 +94,12 @@ export function runSplashPreloader({
     if (loaderTrackWrap) loaderTrackWrap.style.setProperty('--p', p.toFixed(4));
     if (loaderFillLeft) loaderFillLeft.style.width = `${(clamped / 2).toFixed(2)}%`;
     if (loaderFillRight) loaderFillRight.style.width = `${(clamped / 2).toFixed(2)}%`;
-    if (loaderPctEl) loaderPctEl.textContent = `${Math.round(clamped)}%`;
-    if (loaderStatusEl) {
-      if (clamped < 40) loaderStatusEl.textContent = 'Загрузка котиков…';
-      else if (clamped < 80) loaderStatusEl.textContent = 'Загрузка музыки и звуков…';
-      else if (clamped < 100) loaderStatusEl.textContent = 'Готовим поле…';
-      else loaderStatusEl.textContent = 'Мяу! Готово!';
-    }
+    const percent = `${Math.round(clamped)}%`;
+    if (loaderPctEl && loaderPctEl.textContent !== percent) loaderPctEl.textContent = percent;
+    const status = clamped < 40 ? 'Загрузка котиков…'
+      : clamped < 80 ? 'Загрузка музыки и звуков…'
+      : clamped < 100 ? 'Готовим поле…' : 'Мяу! Готово!';
+    if (loaderStatusEl && loaderStatusEl.textContent !== status) loaderStatusEl.textContent = status;
   };
 
   const preloadAllAssets = (onProgress: (pct: number) => void): Promise<void> => {
@@ -219,10 +218,10 @@ export function runSplashPreloader({
     lastTime = now;
 
     if (displayProgress < realProgress) {
-      const speed = assetsFinished ? 68 : 62;
+      const speed = assetsFinished ? 240 : 120;
       displayProgress = Math.min(realProgress, displayProgress + speed * dt);
+      updateVisuals(displayProgress);
     }
-    updateVisuals(displayProgress);
 
     if (assetsFinished && displayProgress >= 99.9) {
       window.clearTimeout(failSafe);

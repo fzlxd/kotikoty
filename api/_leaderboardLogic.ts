@@ -1,13 +1,11 @@
+import {
+  MAX_AVATAR_INDEX, MAX_PLAUSIBLE_COMBO, MAX_PLAUSIBLE_SCORE, type LeaderboardSubmitInput,
+} from '../src/core/leaderboard.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { sanitizePlayerName as sanitizeLeaderboardName } from '../src/core/playerName.js';
 import { containsProfanity } from '../src/core/profanity.js';
 
 export { sanitizeLeaderboardName };
-
-export const TOP_LIMIT = 10;
-export const MAX_PLAUSIBLE_SCORE = 500_000;
-export const MAX_PLAUSIBLE_COMBO = 200;
-const MAX_AVATAR_INDEX = 4;
 
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PLAYER_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
@@ -24,15 +22,6 @@ export interface StoredLeaderboardProfile {
 
 export interface PublicLeaderboardEntry {
   id: string;
-  name: string;
-  score: number;
-  maxCombo: number;
-  avatar: number;
-}
-
-export interface LeaderboardSubmitInput {
-  playerId: string;
-  playerToken: string;
   name: string;
   score: number;
   maxCombo: number;

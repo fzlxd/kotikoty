@@ -19,6 +19,7 @@ export function cloneGrid(src: Grid): Grid {
 }
 
 export function canPlace(matrix: ShapeMatrix, startRow: number, startCol: number, targetGrid: Grid): boolean {
+  if (!Number.isInteger(startRow) || !Number.isInteger(startCol)) return false;
   for (let r = 0; r < matrix.length; r++) {
     for (let c = 0; c < matrix[r].length; c++) {
       if (!matrix[r][c]) continue;

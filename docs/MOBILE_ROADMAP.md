@@ -2,20 +2,23 @@
 
 Проект `kotikoty` построен на `TypeScript 7 + Vite 8 (base: './') + Capacitor 9`, поэтому вся сборка `dist/` напрямую переиспользуется в нативных контейнерах **iOS (WKWebView)** и **Android (WebView)** без переписывания кода игры.
 
-## Что уже подготовлено в v1.6.0
+## Что уже подготовлено в v1.7.0
+
+- `npm ci` устанавливает ядро, CLI, Android и iOS одной версии 9.2.0. После `npm run check` команда `npm run cap:check` создаёт временные платформы, синхронизирует плагины, сверяет appId и файлы сборки, проверяет чтение и запись Info.plist, затем удаляет временные проекты. Для выпуска нужны отдельные подписанные сборки и тесты на устройствах.
+- По [требованиям Capacitor 9](https://capacitorjs.com/docs/updating/9-0) нужны Node.js 24+, Xcode 27+, iOS 16+, Android minSdk 26 и compile/target SDK 37. Проект использует Node.js 26 LTS. Перед каждой отправкой сверить [требования Apple](https://developer.apple.com/support/upcoming-requirements/) и [Google Play](https://developer.android.com/google/play/requirements/target-sdk).
 - `capacitor.config.ts` (`appId: app.kotikoty.game`, `webDir: dist`, `contentInset: 'never'`, `overlaysWebView: true`, `backgroundColor: '#f2ebff'`).
 - `src/platform/nativeBridge.ts` — единый фасад для `@capacitor/haptics` (тумблер Вкл/Выкл + анти-усталостный троттлинг), `@capacitor/status-bar`, `@capacitor/splash-screen` с безопасным fallback для браузера.
 - `src/platform/updater.ts` — готовый интерфейс `OtaAdapter` (`notifyAppReady`, `checkForUpdate`, `applyPendingUpdate`) и проверка совместимости `minNativeVersion` (браузерный SW автоматически отключается внутри Capacitor).
 - `public/icons/` (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) и `public/manifest.webmanifest`.
 - `safe-area-inset-*`, блокировка rubber-band скролла/выделения/touch-callout, адаптация под iPhone SE, iPhone 15/16, iPhone Pro Max, iPad и landscape.
 - Чистая модульная граница: `src/core/` полностью не зависит от DOM и платформы.
-- Единые правила версионирования для Web, App Store (`1.0.0` + `CFBundleVersion`) и Google Play (`1.0.0` + `versionCode`) описаны в [VERSIONING.md](VERSIONING.md).
+- В манифесте `minNativeVersion` равна `1.7.0`. Публичный номер в магазине и совместимость нативного контейнера описаны в [VERSIONING.md](VERSIONING.md).
 
 ## Шаги для публикации в App Store (iOS)
-1. Установите **Xcode** (актуальную версию с iOS SDK) и войдите в **Apple Developer Program**.
+1. Установите **Xcode 27+** (актуальную версию с iOS SDK) и войдите в **Apple Developer Program**.
 2. В корне проекта выполните:
    ```bash
-   npm install @capacitor/ios
+   npm ci
    npx cap add ios
    npm run cap:sync
    npx cap open ios
@@ -29,10 +32,10 @@
 4. Архивация и отправка: `Product -> Archive -> Distribute App -> App Store Connect`.
 
 ## Шаги для публикации в Google Play (Android)
-1. Установите **Android Studio** и настройте Android SDK + JDK 21.
+1. Установите **Android Studio** и настройте Android SDK 37 и совместимый JDK из поставки Android Studio.
 2. В корне проекта выполните:
    ```bash
-   npm install @capacitor/android
+   npm ci
    npx cap add android
    npm run cap:sync
    npx cap open android

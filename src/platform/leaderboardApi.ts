@@ -1,17 +1,11 @@
 import type { GlobalLeaderboardResponse, LeaderboardEntry } from '../types/game';
-import { CAT_PALETTES, MAX_PLAUSIBLE_COMBO, MAX_PLAUSIBLE_SCORE, PUBLIC_API_ORIGIN } from '../core/constants';
+import {
+  MAX_AVATAR_INDEX, MAX_PLAUSIBLE_COMBO, MAX_PLAUSIBLE_SCORE, PUBLIC_API_ORIGIN, TOP_LIMIT,
+  type LeaderboardSubmitInput,
+} from '../core/leaderboard';
 import { sanitizePlayerName } from './storage';
 
 const REQUEST_TIMEOUT_MS = 6000;
-
-export interface SubmitGlobalScoreInput {
-  playerId: string;
-  playerToken: string;
-  name: string;
-  score: number;
-  maxCombo: number;
-  avatar: number;
-}
 
 function resolveLeaderboardApiUrl(isNative: boolean): string {
   return isNative ? `${PUBLIC_API_ORIGIN}/api/leaderboard` : '/api/leaderboard';
@@ -32,7 +26,7 @@ function normalizeRemoteEntry(raw: unknown): LeaderboardEntry | null {
     name: cleanName,
     score: Math.max(0, Math.min(MAX_PLAUSIBLE_SCORE, Math.round(score))),
     maxCombo: Math.max(0, Math.min(MAX_PLAUSIBLE_COMBO, Math.round(maxCombo))),
-    avatar: Math.max(0, Math.min(CAT_PALETTES.length - 1, Math.round(avatar))),
+    avatar: Math.max(0, Math.min(MAX_AVATAR_INDEX, Math.round(avatar))),
   };
 }
 
@@ -43,7 +37,7 @@ function parseGlobalResponse(data: unknown): GlobalLeaderboardResponse | null {
   const top = rec.top
     .map(normalizeRemoteEntry)
     .filter((entry): entry is LeaderboardEntry => entry !== null)
-    .slice(0, 10);
+    .slice(0, TOP_LIMIT);
   const playerEntry = normalizeRemoteEntry(rec.playerEntry);
   const playerRank = typeof rec.playerRank === 'number' && Number.isInteger(rec.playerRank) && rec.playerRank > 0
     ? rec.playerRank
@@ -79,7 +73,7 @@ export async function fetchGlobalLeaderboard(
 }
 
 export async function submitGlobalScore(
-  input: SubmitGlobalScoreInput,
+  input: LeaderboardSubmitInput,
   isNative: boolean,
 ): Promise<GlobalLeaderboardResponse | null> {
   const controller = new AbortController();

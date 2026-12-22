@@ -1,12 +1,14 @@
-# Архитектура (`v1.6.0`)
+# Архитектура (`v1.7.0`)
 
 ## Слои модулей (TypeScript 7 + Vite 8)
 
 ```text
 index.html
-  └── src/main.ts (оркестратор, состояние партии, ввод, импорт 6 CSS-слоёв)
+  └── src/main.ts (оркестратор, связи модулей, импорт 6 CSS-слоёв)
         ├── src/types/game.ts        (общие интерфейсы, типы релизного манифеста и OTA)
         ├── src/core/                (100% чистая логика, без DOM и Capacitor)
+        │     ├── match.ts           (состояние партии и переходы)
+        │     ├── leaderboard.ts     (контракт Топ-10)
         │     ├── constants.ts       (конфиг, 37 фигур, фразы, пути ./assets/..., USER_RESET_EPOCH)
         │     ├── rules.ts           (математика поля, очки, группы очисток, баннеры)
         │     ├── balance.ts         (адаптивная генерация троек и спасение)
@@ -17,19 +19,40 @@ index.html
         │     ├── leaderboard.ts     (GET/POST /api/leaderboard, Upstash Redis, rate limit)
         │     └── _leaderboardLogic.ts (валидация, SHA-256 токены, tie-break)
         ├── src/platform/            (граница Web ↔ Capacitor Native)
+        │     ├── player.ts          (профиль и рекорд)
         │     ├── storage.ts         (санитизация, миграция, USER_RESET_EPOCH, настройки)
         │     ├── leaderboardApi.ts  (клиент глобального Топ-10 с офлайн-fallback)
         │     ├── nativeBridge.ts    (Haptics Вкл/Выкл, StatusBar, SplashScreen + web fallback)
         │     └── updater.ts         (автообновление в простое + индикатор в партии + OtaAdapter)
         ├── src/engine/
+        │     ├── effectBudget.ts    (лимиты декоративных эффектов)
+        │     ├── soundEffects.ts    (звуки игровых событий)
         │     ├── audio.ts           (BGM + place.wav + SFX-шина с компрессором)
         │     ├── gameTimers.ts      (таймеры партии с паузой)
         │     ├── fx.ts              (canvas искр + canvas прозрачных пузыриков)
         │     └── preloader.ts       (взвешенная предзагрузка ресурсов)
-        └── src/ui/renderer.ts       (безопасный DOM-рендер, попапы, баннеры, empty state, твин счёта)
+        └── src/ui/
+              ├── board/             (view, input, preview, tray, celebrations)
+              ├── dialogs/           (controller, ranking)
+              ├── lifecycle.ts       (пауза и возобновление)
+              ├── elements.ts        (общие элементы)
+              ├── settings.ts        (громкость и вибрация)
+              ├── score.ts           (счёт и итог)
+              ├── updates.ts         (версия и кнопка обновления)
+              └── renderer.ts        (DOM-компоненты и анимация чисел)
 ```
 
 Сборка Vite использует `base: './'`, поэтому одинаково корректно работает на Vercel CDN и внутри нативных `WKWebView` / Android `WebView` с Capacitor 9. Ни один модуль не пишет данные в `window`.
+
+## Путь одного хода
+
+1. `ui/board/input.ts` определяет клетку для касания или перетаскивания. Превью использует одни и те же элементы в пределах фигуры.
+2. `core/match.ts` проверяет координаты, занимает клетки, снимает фигуру из лотка и фиксирует очки в журнале. Пока ход ожидает завершения, новый ввод отклоняется.
+3. `main.ts` связывает изменение состояния со звуком, вибрацией и анимацией. Ход с очисткой ждёт 480 мс игрового времени. Пауза останавливает таймер.
+4. `settle(move)` принимает только текущий ход. Он очищает группы, выдаёт бонус за пустое поле, при необходимости раздаёт тройку и определяет конец партии. Устаревший вызов после рестарта ничего не меняет.
+5. `platform/player.ts` хранит профиль и сверяет две копии рекорда. `ui/dialogs/ranking.ts` обновляет представление только по последнему запросу. Код сервера в браузер не импортируется.
+
+Подробности проверки границ модулей, размера сборки и производительности собраны в [STACK.md](STACK.md).
 
 ## Принципы целостности архитектуры (единое дерево)
 
@@ -127,7 +150,7 @@ index.html
   - `kotikoty:lb:profiles` — Hash с профилем (`id`, `tokenHash`, `name`, `score`, `maxCombo`, `avatar`, `updatedAt`);
   - `GET /api/leaderboard?playerId=<uuid>` и `POST /api/leaderboard` всегда отдаются с `Cache-Control: no-store` и обходятся Service Worker (`if (url.pathname.startsWith('/api/')) return;`).
   - Наблюдаемость: `@vercel/functions` `metric('leaderboard.read' | 'leaderboard.submit' | 'leaderboard.duration_ms')`.
-- **Клиент (`src/platform/leaderboardApi.ts` + `src/main.ts`):**
+- **Клиент (`src/platform/leaderboardApi.ts` + `src/ui/dialogs/ranking.ts`):**
   - У каждого устройства создаётся стабильный `playerId` (UUID v4) и секретный `playerToken` — игроки с одинаковыми никами не перезаписывают друг друга.
   - Одноразовый сброс базы игроков управляется константой `USER_RESET_EPOCH` (`src/core/constants.ts`) и `applyUserResetEpochIfNeeded()` (`src/platform/storage.ts`) — сбрасывает имя, аватарку, токены, рекорды и локальные таблицы при обновлении эпохи, сохраняя настройки звука и вибрации.
   - Синхронизация запускается при открытии «Таблицы лидеров», на `Game Over`, при новом рекорде (троттлинг `>= 8 с`) и при смене имени/котика. При отсутствии сети игра мгновенно показывает локальный подписанный рейтинг.
