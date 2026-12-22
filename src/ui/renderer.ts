@@ -3,12 +3,12 @@ import { TOP_LIMIT } from '../core/leaderboard';
 import { CAT_PALETTES } from '../core/constants';
 import { sanitizePlayerName } from '../platform/storage';
 
-export interface CatTileOptions {
+interface CatTileOptions {
   extraClass?: string;
   includeShine?: boolean;
 }
 
-export interface ScoreAnimator {
+interface ScoreAnimator {
   sync(targetScore: number, targetBest: number, instant?: boolean): void;
 }
 
@@ -46,13 +46,13 @@ export function triggerElementAnim(el: HTMLElement | null, cls: string): void {
   el.classList.add(cls);
 }
 
-export interface RenderLeaderboardOptions {
+interface RenderLeaderboardOptions {
   activePlayerId?: string;
   playerRank?: number | null;
   playerEntry?: LeaderboardEntry | null;
 }
 
-// Pure DOM construction (textContent only) — 100% immune to XSS
+// Player names and scores are always inserted as text.
 export function renderLeaderboardList(
   listEl: HTMLElement | null,
   leaderboard: readonly LeaderboardEntry[],
@@ -132,25 +132,15 @@ export function renderLeaderboardList(
     listEl.appendChild(buildRow(entry, idx + 1));
   });
 
-  if (activeIdx >= TOP_LIMIT) {
+  const ownEntry = activeIdx >= TOP_LIMIT ? leaderboard[activeIdx] : options.playerEntry;
+  const rank = activeIdx >= 0 ? activeIdx + 1 : options.playerRank;
+  if (ownEntry && rank && rank > TOP_LIMIT) {
     const sep = document.createElement('li');
     sep.className = 'lb-separator';
     sep.setAttribute('aria-hidden', 'true');
     sep.textContent = '•••';
     listEl.appendChild(sep);
-    listEl.appendChild(buildRow(leaderboard[activeIdx], activeIdx + 1));
-  } else if (
-    activeIdx === -1 &&
-    options.playerEntry &&
-    typeof options.playerRank === 'number' &&
-    options.playerRank > TOP_LIMIT
-  ) {
-    const sep = document.createElement('li');
-    sep.className = 'lb-separator';
-    sep.setAttribute('aria-hidden', 'true');
-    sep.textContent = '•••';
-    listEl.appendChild(sep);
-    listEl.appendChild(buildRow(options.playerEntry, options.playerRank));
+    listEl.appendChild(buildRow(ownEntry, rank));
   }
 }
 

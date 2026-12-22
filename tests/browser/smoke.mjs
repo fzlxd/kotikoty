@@ -28,6 +28,9 @@ try {
       await page.fill('#player-name-input', ' ');
       await tap('#name-submit-btn');
       await page.waitForSelector('#name-error');
+      await tap('#random-name-btn');
+      assert.ok(await page.inputValue('#player-name-input'));
+      assert.equal(await page.getAttribute('#player-name-input', 'aria-invalid'), null);
       await page.fill('#player-name-input', 'Луна');
       await tap('#name-submit-btn');
       assert.equal(await page.locator('.cell').count(), 64);
@@ -43,8 +46,24 @@ try {
       await tap('#resume-btn');
       await page.locator('.cell').nth(7).tap();
       await page.waitForSelector('.cell.clearing');
+      await page.evaluate(() => dispatchEvent(new Event('blur')));
+      await page.waitForTimeout(600);
+      assert.equal(await page.locator('.cell.clearing').count(), 8);
+      await tap('#resume-btn');
       await page.waitForSelector('.cell.filled', { state: 'detached' });
       await page.waitForFunction(() => Number(document.querySelector('#score-value').textContent) > 360);
+      await tap('#settings-btn');
+      await tap('#music-mute-btn');
+      await page.evaluate(() => {
+        dispatchEvent(new Event('pagehide'));
+        dispatchEvent(new Event('focus'));
+      });
+      await page.keyboard.press('Escape');
+      assert.ok(await page.isVisible('#resume-btn'));
+      await tap('#resume-btn');
+      assert.equal(await page.inputValue('#music-slider'), '0');
+      assert.ok(Number(await page.inputValue('#sfx-slider')) > 0);
+      await tap('#settings-done-btn');
       await tap('#restart-btn');
       assert.equal(await page.textContent('#score-value'), '0');
       assert.ok(Number(await page.textContent('#best-value')) > 360);

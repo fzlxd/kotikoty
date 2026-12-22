@@ -30,7 +30,7 @@ export function sliderToGain(vol: number): number {
   return v <= 0 ? 0 : Math.pow(v, 1.5);
 }
 
-export interface AudioManagerOptions {
+interface AudioManagerOptions {
   isResumeRequired?: () => boolean;
   getMusicVolume: () => number;
   getSfxVolume: () => number;
@@ -425,11 +425,8 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl, i
 
   function playPlaceBuffer(ctx: AudioContext, bus: GainNode, buf: AudioBuffer): void {
     const src = ctx.createBufferSource();
-    const preGain = ctx.createGain();
     src.buffer = buf;
-    preGain.gain.value = 1.48;
-    src.connect(preGain);
-    preGain.connect(bus);
+    src.connect(bus);
     src.start(0);
   }
 

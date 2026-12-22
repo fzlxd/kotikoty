@@ -125,6 +125,12 @@ export function bindDialogs({
     appShell.inert = Boolean(active) || isSplashBlocking();
   }
 
+  function clearNameError(): void {
+    nameErrorEl?.classList.add('hidden');
+    playerNameInput?.classList.remove('shake');
+    playerNameInput?.removeAttribute('aria-invalid');
+  }
+
   function openNameModal({ mode = 'onboard', returnTo = null }: { mode?: NameModalMode; returnTo?: ModalReturnTarget } = {}): void {
     if (!nameModal) return;
     deselect();
@@ -139,10 +145,9 @@ export function bindDialogs({
         : 'Выбери своего котика и напиши имя';
     }
     if (nameSubmitBtn) nameSubmitBtn.textContent = isRename ? 'Сохранить' : 'Начать игру';
-    if (nameErrorEl) nameErrorEl.classList.add('hidden');
+    clearNameError();
     updateAvatarPickerSelection(player.avatar);
     if (playerNameInput) {
-      playerNameInput.classList.remove('shake');
       playerNameInput.value = isRename ? player.name : '';
     }
     showModal(nameModal);
@@ -175,6 +180,7 @@ export function bindDialogs({
         nameErrorEl.classList.remove('hidden');
       }
       if (playerNameInput) {
+        playerNameInput.setAttribute('aria-invalid', 'true');
         triggerElementAnim(playerNameInput, 'shake');
         playerNameInput.focus();
       }
@@ -295,12 +301,12 @@ export function bindDialogs({
         pick = RANDOM_CAT_NAMES[(RANDOM_CAT_NAMES.indexOf(pick) + 1) % RANDOM_CAT_NAMES.length];
       }
       playerNameInput.value = pick;
-      if (nameErrorEl) nameErrorEl.classList.add('hidden');
+      clearNameError();
       playerNameInput.focus();
     });
   }
 
-  if (playerNameInput) playerNameInput.addEventListener('input', () => { if (nameErrorEl) nameErrorEl.classList.add('hidden'); });
+  playerNameInput?.addEventListener('input', clearNameError);
   if (nameForm) nameForm.addEventListener('submit', (e) => { e.preventDefault(); audio.ensureAudio(); submitPlayerName(); });
 
   settingsBtn.addEventListener('click', () => { audio.ensureAudio(); audio.sfx.uiClick(); nativeBridge.hapticUiTap(); openSettings(); });

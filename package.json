@@ -1,6 +1,6 @@
 {
   "name": "kotikoty",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,6 +15,8 @@
     "check": "npm run test:ci && npm run build && npm run verify:release",
     "verify:release": "node scripts/verify-release.mjs",
     "cap:check": "node scripts/check-mobile.mjs",
+    "test:audio": "node tests/browser/audio.mjs",
+    "test:layout": "node tests/browser/layout.mjs",
     "test:perf": "node tests/browser/performance.mjs",
     "test:browser": "node tests/browser/smoke.mjs"
   },

@@ -1,0 +1,82 @@
+import type { Redis } from '@upstash/redis';
+import { MAX_AVATAR_INDEX, MAX_PLAUSIBLE_SCORE, MAX_PLAUSIBLE_COMBO, type LeaderboardSubmitInput } from '../src/core/leaderboard.js';
+import {
+  computeCompositeScore, hashSecret, isValidPlayerId, safeHashEquals, sanitizeLeaderboardName, type StoredLeaderboardProfile,
+} from './_leaderboardLogic.js';
+
+export const ZSET_KEY = 'kotikoty:lb:zset';
+export const PROFILES_KEY = 'kotikoty:lb:profiles';
+
+export function parseStoredProfile(raw: unknown): StoredLeaderboardProfile | null {
+  if (!raw) return null;
+  let obj: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== 'object') return null;
+  const rec = obj as Record<string, unknown>;
+  if (!isValidPlayerId(rec.id) || typeof rec.tokenHash !== 'string' || !/^[0-9a-f]{64}$/.test(rec.tokenHash)) return null;
+  const cleanName = typeof rec.name === 'string' ? sanitizeLeaderboardName(rec.name) : '';
+  if (!cleanName) return null;
+  const { score, maxCombo, avatar } = rec;
+  if (typeof score !== 'number' || !Number.isInteger(score) || score <= 0 || score > MAX_PLAUSIBLE_SCORE) return null;
+  if (typeof maxCombo !== 'number' || !Number.isInteger(maxCombo) || maxCombo < 0 || maxCombo > MAX_PLAUSIBLE_COMBO) return null;
+  if (typeof avatar !== 'number' || !Number.isInteger(avatar) || avatar < 0 || avatar > MAX_AVATAR_INDEX) return null;
+  return {
+    id: rec.id,
+    tokenHash: rec.tokenHash,
+    name: cleanName,
+    score, maxCombo, avatar,
+    updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : '',
+  };
+}
+
+// Only replace the exact profile whose ownership and maxima we just checked.
+// Return the raw current value on conflict, preserving whitespace and field order.
+// All player data is passed as arguments, never interpolated into the script.
+const COMMIT_RECORD = `
+local current = redis.call('HGET', KEYS[1], ARGV[1])
+if current and (ARGV[2] == '' or current ~= ARGV[2]) then
+  return 'changed:' .. current
+end
+if not current and ARGV[2] ~= '' then return 'missing' end
+if not current and ARGV[4] == '0' then return 'ignored_zero' end
+redis.call('ZADD', KEYS[2], ARGV[3], ARGV[1])
+redis.call('HSET', KEYS[1], ARGV[1], ARGV[5])
+return 'saved'
+`;
+
+type Result = 'saved' | 'ignored_zero' | 'forbidden';
+
+export async function saveRecord(redis: Redis, input: LeaderboardSubmitInput): Promise<Result> {
+  const { playerId, playerToken, name, score, maxCombo, avatar } = input;
+  const tokenHash = hashSecret(playerToken);
+  const commit = redis.createScript<string>(COMMIT_RECORD);
+  let expected = '';
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const existing = parseStoredProfile(expected);
+    if (expected && (!existing || existing.id !== playerId)) throw new Error('Invalid stored profile');
+    if (existing && !safeHashEquals(existing.tokenHash, tokenHash)) return 'forbidden';
+
+    const next: StoredLeaderboardProfile = {
+      id: playerId, tokenHash, name, avatar,
+      score: Math.max(existing?.score ?? 0, score),
+      maxCombo: Math.max(existing?.maxCombo ?? 0, maxCombo),
+      updatedAt: new Date().toISOString(),
+    };
+    const composite = computeCompositeScore(next.score, next.maxCombo);
+    const result = await commit.exec([PROFILES_KEY, ZSET_KEY], [
+      playerId, expected, String(composite), String(score), JSON.stringify(next),
+    ]);
+    if (result === 'saved' || result === 'ignored_zero') return result;
+    if (!result.startsWith('changed:')) throw new Error('Profile changed during update');
+    expected = result.slice('changed:'.length);
+    if (!expected) throw new Error('Empty stored profile');
+  }
+  throw new Error('Concurrent leaderboard updates');
+}

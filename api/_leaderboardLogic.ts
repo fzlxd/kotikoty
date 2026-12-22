@@ -28,7 +28,7 @@ export interface PublicLeaderboardEntry {
   avatar: number;
 }
 
-export type SubmitValidationResult =
+type SubmitValidationResult =
   | { ok: true; value: LeaderboardSubmitInput }
   | { ok: false; error: string };
 
@@ -69,7 +69,7 @@ export function validateSubmitBody(raw: unknown): SubmitValidationResult {
   if (!isValidPlayerToken(rec.playerToken)) {
     return { ok: false, error: 'Invalid playerToken' };
   }
-  const name = sanitizeLeaderboardName(rec.name);
+  const name = typeof rec.name === 'string' ? sanitizeLeaderboardName(rec.name) : '';
   if (!name) {
     return { ok: false, error: 'Invalid player name' };
   }

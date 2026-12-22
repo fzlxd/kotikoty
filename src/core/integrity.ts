@@ -5,13 +5,13 @@ import { calculateMoveScoring } from './rules';
 const INTEGRITY_SALT = 'kotikoty::v2::cat-paw-seal';
 const ENVELOPE_VERSION = 2;
 
-export interface UnwrapResult<T> {
+interface UnwrapResult<T> {
   ok: boolean;
   data: T | null;
   tampered?: boolean;
 }
 
-export interface RunLedger {
+interface RunLedger {
   reset(): void;
   recordPlace(count: number): number;
   recordClear(lines: number, comboLevel: number): number;

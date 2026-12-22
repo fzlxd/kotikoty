@@ -15,7 +15,7 @@
     gap: 14px;
   }
   .brand-title {
-    font-size: 42px;
+    font-size: 52px;
   }
   .hud {
     padding: 9px 12px;
@@ -32,12 +32,12 @@
   .score-num {
     font-size: 21px;
   }
-  .icon-btn {
+  .hud-actions .icon-btn {
     width: 46px;
     height: 46px;
     border-radius: 16px;
   }
-  .icon-btn svg {
+  .hud-actions .icon-btn svg {
     width: 28px;
     height: 28px;
   }
@@ -56,12 +56,12 @@
     }
   }
   .app-shell {
-    gap: 7px;
+    gap: 10px;
     padding-top: calc(6px + var(--safe-top));
     padding-bottom: calc(8px + var(--safe-bottom));
   }
   .brand-title {
-    font-size: 26px;
+    font-size: 32px;
   }
   .hud {
     padding: 6px 8px;
@@ -80,7 +80,8 @@
     top: -30px;
   }
   .top-banner {
-    padding: 6px 16px 7px;
+    margin-top: 24px;
+    padding: 4px 12px;
   }
   .top-banner-title {
     font-size: 22px;
@@ -99,7 +100,7 @@
 /* Narrow phones (<= 390px, e.g., iPhone 15/16 & iPhone SE) */
 @media (max-width: 390px) {
   .brand-title {
-    font-size: 27px;
+    font-size: clamp(32px, 10.5vw, 41px);
   }
   .hud {
     gap: 6px;
@@ -109,12 +110,12 @@
     gap: 5px;
   }
   .score-pill {
-    min-width: 62px;
-    padding: 4px 8px 3px;
+    min-width: 68px;
+    padding: 4px 5px 3px;
     border-radius: 13px;
   }
   .score-label {
-    font-size: 8.5px;
+    font-size: 10px;
   }
   .crown-icon {
     width: 12px;
@@ -126,12 +127,12 @@
   .hud-actions {
     gap: 5px;
   }
-  .icon-btn {
-    width: 36px;
-    height: 36px;
+  .hud-actions .icon-btn {
+    width: 38px;
+    height: 38px;
     border-radius: 12px;
   }
-  .icon-btn svg {
+  .hud-actions .icon-btn svg {
     width: 22px;
     height: 22px;
   }
@@ -139,7 +140,7 @@
     gap: 6px;
   }
   .top-banner {
-    padding: 6px 15px 7px;
+    padding: 4px 12px;
     border-radius: 18px;
   }
   .top-banner-title {
@@ -150,24 +151,21 @@
 /* Extra-narrow phones (<= 340px) */
 @media (max-width: 340px) {
   .score-pill {
-    min-width: 54px;
-    padding: 3px 6px 3px;
+    min-width: 60px;
+    padding: 3px;
   }
-  .score-num {
-    font-size: 15px;
-  }
-  .icon-btn {
+  .hud-actions .icon-btn {
     width: 33px;
     height: 33px;
   }
-  .icon-btn svg {
+  .hud-actions .icon-btn svg {
     width: 20px;
     height: 20px;
   }
 }
 
-/* Keep the start button and the heart above the runners in view on short screens. */
-@media (max-height: 480px) {
+/* Short landscape splash */
+@media (max-height: 480px) and (min-width: 460px) {
   .loader-screen {
     padding-top: calc(12px + var(--safe-top));
     padding-bottom: calc(16px + var(--safe-bottom));
@@ -194,7 +192,7 @@
 }
 
 /* Compact mobile landscape — side-by-side 2-column native layout */
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 560px) and (min-width: 460px) and (orientation: landscape) {
   :root {
     --board-size: min(44vw, 76vh, 290px);
     --board-gap: 4px;
@@ -225,9 +223,11 @@
     grid-row: 2;
   }
   .brand-title {
-    font-size: 26px;
+    font-size: 32px;
   }
   .hud {
+    flex-wrap: wrap;
+    justify-content: space-evenly;
     grid-column: 2;
     grid-row: 3;
     max-width: 340px;
@@ -240,11 +240,11 @@
   }
   .score-pill {
     min-width: 60px;
-    padding: 4px 8px 3px;
+    padding: 4px 3px 3px;
     border-radius: 12px;
   }
   .score-label {
-    font-size: 8.5px;
+    font-size: 10px;
   }
   .score-num {
     font-size: 15px;
@@ -252,12 +252,12 @@
   .hud-actions {
     gap: 5px;
   }
-  .icon-btn {
+  .hud-actions .icon-btn {
     width: 34px;
     height: 34px;
     border-radius: 11px;
   }
-  .icon-btn svg {
+  .hud-actions .icon-btn svg {
     width: 21px;
     height: 21px;
   }
@@ -278,7 +278,8 @@
     width: min(88vw, 300px);
   }
   .top-banner {
-    padding: 5px 14px 6px;
+    margin-top: 0;
+    padding: 3px 10px;
     border-radius: 14px;
   }
   .top-banner-title {
@@ -287,7 +288,7 @@
 }
 
 /* Keep both audio channels and the end-of-game actions in view on short phones. */
-@media (orientation: landscape) and (min-width: 520px) and (max-height: 480px) {
+@media (orientation: landscape) and (min-width: 520px) and (max-height: 560px) {
   .settings-card,
   #gameover-modal .modal-card {
     width: min(100%, 560px);
@@ -295,6 +296,7 @@
     gap: 9px;
   }
   .settings-card {
+    gap: 6px;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -337,4 +339,80 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
+}
+
+/* Compact browser windows and split view. */
+@media (max-height: 540px) and (max-width: 519px) {
+  .setting-group,
+  .setting-player-row {
+    padding: 7px 9px;
+    gap: 5px;
+  }
+  .settings-card {
+    gap: 7px;
+    padding-block: 12px;
+  }
+  .settings-card > button {
+    padding-block: 10px;
+  }
+}
+
+@media (max-height: 440px) and (max-width: 459px) {
+  :root {
+    --board-size: min(80vw, calc(100vh - 194px - var(--safe-top) - var(--safe-bottom)));
+    --board-gap: 3px;
+    --board-pad: 6px;
+  }
+  @supports (height: 100dvh) {
+    :root {
+      --board-size: min(80vw, calc(100dvh - 194px - var(--safe-top) - var(--safe-bottom)));
+    }
+  }
+  .brand-title { font-size: 21px; }
+  .app-shell { gap: 6px; }
+  .tray {
+    max-width: 320px;
+    height: 66px;
+    padding: 4px;
+  }
+  .hud { padding-block: 3px; }
+  .cell { border-radius: 5px; }
+  .name-card .modal-cat { display: none; }
+}
+
+@media (max-width: 340px) {
+  .app-shell { padding-left: calc(8px + var(--safe-left)); padding-right: calc(8px + var(--safe-right)); }
+  .hud { padding-inline: 4px; gap: 4px; }
+  .score-label { font-size: 9px; }
+  .score-num { font-size: 14px; }
+  .modal-backdrop { padding-left: calc(10px + var(--safe-left)); padding-right: calc(10px + var(--safe-right)); }
+  .modal-card { padding-inline: 12px; }
+  .modal-title { font-size: 19px; }
+  .top-banner-title { font-size: 18px; }
+  .lb-row { gap: 5px; padding-inline: 4px; }
+  .lb-combo { font-size: 10px; }
+}
+
+@media (min-height: 441px) and (max-height: 500px) and (max-width: 459px) {
+  .brand-title { font-size: 30px; }
+  .tray { height: 98px; }
+}
+
+@media (max-height: 500px) and (max-width: 459px) {
+  .loader-icon-badge { width: 88px; height: 88px; }
+  .loader-logo { font-size: 34px; }
+  .loader-screen {
+    padding-top: calc(12px + var(--safe-top));
+    padding-bottom: calc(16px + var(--safe-bottom));
+  }
+  .loader-hero { gap: 12px; padding-bottom: 36px; }
+}
+
+@media (max-height: 560px) and (min-width: 460px) and (max-width: 620px) and (orientation: landscape) {
+  .app-shell { column-gap: 8px; row-gap: 9px; }
+  .hud { padding-block: 4px; }
+  .tray { height: 96px; padding: 5px; gap: 3px; }
+  .score-label { font-size: 9px; }
+  #banner-layer { width: 100%; }
+  .top-banner-title { font-size: 16px; }
 }

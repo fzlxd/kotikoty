@@ -27,9 +27,10 @@ export function createTrayView({ grid, tray }: Match) {
   const rendered = new Map<number, { id: number; el: HTMLDivElement; size: number }>();
   return function renderTray(selectedSlot: number | null, returningSlotIndex: number | null): void {
     const rect = traySlotEls[0].getBoundingClientRect();
-    const maxW = Math.max(48, rect.width - 18);
-    const maxH = Math.max(48, rect.height - 18);
-    const gap = 4;
+    // Reserve room for the selection ring and 3px padding on each side.
+    const maxW = Math.max(20, rect.width - 10);
+    const maxH = Math.max(20, rect.height - 10);
+    const gap = 2;
     traySlotEls.forEach((slot, idx) => {
       const piece = tray[idx];
       if (!piece) {
@@ -44,7 +45,7 @@ export function createTrayView({ grid, tray }: Match) {
         slot.replaceChildren(view.el);
       }
       const { el } = view;
-      const size = Math.floor(Math.min(26,
+      const size = Math.floor(Math.min(30,
         (maxW - (piece.cols - 1) * gap) / piece.cols,
         (maxH - (piece.rows - 1) * gap) / piece.rows));
       if (view.size !== size) {

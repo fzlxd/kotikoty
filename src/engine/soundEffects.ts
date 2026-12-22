@@ -18,18 +18,18 @@ type PlayTone = (
 export function createSoundEffects(playTone: PlayTone, place: () => void): AudioSfx {
   return {
     pick() {
-      playTone(460, 560, 0.08, 'triangle', 0.56);
+      playTone(460, 560, 0.08, 'triangle', 0.29);
     },
     select() {
-      playTone(540, 700, 0.09, 'sine', 0.37);
-      playTone(720, 860, 0.07, 'triangle', 0.25, 0.035);
+      playTone(540, 700, 0.09, 'sine', 0.235);
+      playTone(720, 860, 0.07, 'triangle', 0.16, 0.035);
     },
     uiClick() {
-      playTone(580, 660, 0.06, 'sine', 0.54);
+      playTone(580, 660, 0.06, 'sine', 0.25);
     },
     invalid() {
-      playTone(230, 175, 0.11, 'triangle', 0.33);
-      playTone(195, 145, 0.11, 'sine', 0.23, 0.055);
+      playTone(230, 175, 0.11, 'triangle', 0.28);
+      playTone(195, 145, 0.11, 'sine', 0.195, 0.055);
     },
     trayRefill() {
       playTone(440, 523.25, 0.09, 'sine', 0.23, 0);

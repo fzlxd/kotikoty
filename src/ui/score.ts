@@ -18,6 +18,9 @@ const finalComboEl = document.getElementById('final-combo');
 
 export function createScoreView(match: Match, player: Player) {
   const scoreAnimator = createScoreAnimator(scoreEl, bestEl);
+  scoreEl.addEventListener('animationend', () => scorePillEl?.classList.remove('score-bump'));
+  bestPillEl?.addEventListener('animationend', () => bestPillEl?.classList.remove('record-glow'));
+
   function updateHud(instant = false): void {
     const { combo, comboGrace } = match;
     scoreAnimator.sync(match.stats.totalScore, player.best, instant);

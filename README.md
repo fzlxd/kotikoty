@@ -2,9 +2,15 @@
 
 Уютный пазл `8×8` в стиле Block Blast с пастельными 3D-котиками, комбо-баннерами, прозрачными мыльными пузыриками, выровненным звуком, общей онлайн-таблицей лидеров (Топ-10) и фильтром матов (RU/EN).
 
-- **Версия:** `v1.7.0` (единый стандарт [SemVer](docs/VERSIONING.md))
+- **Версия:** `v1.7.1` (единый стандарт [SemVer](docs/VERSIONING.md))
 - **Живая версия:** [https://kotikoty.vercel.app](https://kotikoty.vercel.app)
 - **Релизы:** [GitHub Releases](https://github.com/fzlxd/kotikoty/releases)
+
+## О выпуске 1.7.1
+
+Логотип и интерфейс используют встроенные Fredoka и Nunito. На маленьких экранах фигуры в лотке крупнее, ошибки хода видны при выключенном звуке. Параллельные сохранения учитывают лучший счёт и максимальное комбо отдельно. Профили, пять исходных котиков и правила сохраняются.
+
+[Оформление](docs/DESIGN_SYSTEM.md) · [Ресурсы и лицензии](docs/ASSETS.md) · [Тестирование](docs/TESTING.md) · [Замеры](docs/PERFORMANCE.md)
 
 ## Возможности
 - **Автопауза.** Когда игра теряет фокус, поле размывается. Нажми «Продолжить», чтобы вернуться к партии и возобновить звук с прежними настройками. При перезагрузке страницы текущая партия сбрасывается.
@@ -18,7 +24,7 @@
 - **Профиль с выбором котика и честный рейтинг:** выбор аватарки из 5 3D-котиков и имени при старте и при редактировании. При смене имени сохраняются рекорд и лучшее комбо. В конце партии при недоступности сервера место подписано «Локально». В игре доступен глобальный Топ-10 без фейковых/тестовых записей (автоматическая очистка старых `seeded` строк и офлайн fallback).
 - **Бесшовные обновления (Web/PWA + основа для Mobile OTA):** `sw.js` кеширует файлы с `{ cache: 'reload' }`; при обновлении сайта или в простое новая версия **устанавливается автоматически**. Если обновление вышло прямо во время активной партии, игра не прерывается — на шестерёнке появляется точка `#settings-update-dot` и кнопка обновления внутри «Настроек» (плюс авто-применение по «Новая игра» / «Играть снова»).
 - **Выровненный звук:** единая перцептивная кривая громкости `pow(v, 1.5)` для музыки и всех SFX (`0% = тишина`, `1% = -60 dB`, `50% = -9.03 dB`, `100% = 0 dB`) + DSP-нормализация `place.wav`, шина с `DynamicsCompressorNode` и мягким ограничением пиков общей громкости, автопауза в фоне и единое кроссплатформенное восстановление на всех устройствах и браузерах (`navigator.audioSession = 'playback'` по feature-detection, отложенный `suspend() → resume()`, watchdog по `currentTime` и синхронное пересоздание зависшего/прерванного/закрытого контекста).
-- **Вибрация (переключатель Вкл/Выкл):** компактный 3D-тумблер без ползунка — чёткие паттерны `navigator.vibrate` на Android, `@capacitor/haptics` Taptic Engine в нативных приложениях iOS/Android и встроенный вьюпорт-прокси `<input type="checkbox" switch>` для iOS 17.4–18+ Safari (системная веб-вибрация `navigator.vibrate` на iOS Safari заблокирована на уровне ОС).
+- **Вибрация.** Переключатель управляет штатным `navigator.vibrate` и нативным `@capacitor/haptics`. При отсутствии API в настройках отображается «Недоступна в браузере».
 - **Кроссбраузерность, PWA и готовность к App Store / Google Play:** `manifest.webmanifest` с раздельными `any`/`maskable` иконками `192/512`, `apple-touch-icon`, `vh`/`dvh`-фолбеки, `16px` инпут без автозума на iOS, `-webkit-*` и Firefox-префиксы, `safe-area-inset-*`, адаптация под iPhone SE, iPhone 15/16, Pro Max, Android, iPad, landscape и desktop, а также мост **Capacitor 9** (`@capacitor/haptics`, `@capacitor/status-bar`, `@capacitor/splash-screen`).
 - **Безопасность и CI:** строгий `Content-Security-Policy` (`worker-src 'self'`, `manifest-src 'self'`, `upgrade-insecure-requests`), `COOP`/`CORP`, расширенная `Permissions-Policy`, нулевой `innerHTML`, санитизация имён, подписанный конверт `localStorage`, авторитетный `runLedger` и GitHub Actions CI-проверка (`.github/workflows/ci.yml`).
 
@@ -44,16 +50,18 @@ npm run preview      # локальный предпросмотр dist/
 npm run check        # тесты, сборка, зависимости модулей, бюджет JS и манифест
 npm run cap:check    # временные проекты iOS и Android после сборки
 npm run test:browser # Chrome с обычными и ограниченными возможностями
+npm run test:layout  # Chrome, Firefox и WebKit, 20 размеров экрана
+npm run test:audio   # проверка выходного сигнала при отключённых динамиках
 npm run test:perf    # отдельный терминал при запущенном preview, нужен Chrome
 npm run cap:sync     # сборка + синхронизация с Capacitor (после cap add ios/android)
 ```
 
 ## Структура проекта
 - `index.html` — точка входа с PWA/Apple мета-тегами и разметкой экранов.
-- `public/` — статические ресурсы (`assets/audio`, `assets/images/cats`, `icons`, `manifest.webmanifest`).
-- `api/` — серверные функции Vercel (`leaderboard.ts`, `_leaderboardLogic.ts`) с Upstash Redis.
+- `public/` — статические ресурсы (`assets/audio`, `assets/fonts`, `assets/images/cats`, `icons`, `manifest.webmanifest`).
+- `api/` — серверные функции Vercel (`leaderboard.ts`, `_leaderboardLogic.ts`, `_leaderboardStore.ts`) с Upstash Redis.
 - `src/types/` — общие TypeScript-типы.
-- `src/core/` — чистая игровая логика (`match`, `leaderboard`, `constants`, `rules`, `balance`, `integrity`, `profanity`).
+- `src/core/` — чистая игровая логика (`match`, `leaderboard`, `constants`, `rules`, `balance`, `integrity`, `playerName`, `profanity`).
 - `src/platform/` — платформенный слой (`player`, `storage`, `nativeBridge`, `updater`, `leaderboardApi`).
 - `src/engine/` — аудио, частицы/мыльные пузырики и загрузчик (`audio`, `soundEffects`, `effectBudget`, `fx`, `gameTimers`, `preloader`).
 - `src/ui/` — поле и ввод (`board/`), окна и рейтинг (`dialogs/`), настройки, пауза, счёт, обновления и DOM-рендерер.

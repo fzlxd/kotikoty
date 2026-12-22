@@ -142,6 +142,7 @@ export function bindBoardInput(
       }
     }
 
+    floatingEl.classList.toggle('invalid', snapRow === null);
     if (snapRow !== null && snapCol !== null) {
       dragState.row = snapRow;
       dragState.col = snapCol;
@@ -233,8 +234,7 @@ export function bindBoardInput(
     if (state.row !== null && state.col !== null && canPlace(state.piece.matrix, state.row, state.col, grid)) {
       placePiece(state.slotIndex, state.row, state.col);
     } else {
-      audio.sfx.invalid();
-      nativeBridge.hapticInvalid();
+      rejectPlacement(state.slotIndex);
       returningSlotIndex = state.slotIndex;
       clearPreview();
       renderTray();
@@ -250,14 +250,19 @@ export function bindBoardInput(
     if (wasDragging) renderTray();
   }
 
+  function rejectPlacement(slot: number): void {
+    traySlotEls[slot].classList.add('rejected');
+    audio.sfx.invalid();
+    nativeBridge.hapticInvalid();
+  }
+
   function onPiecePointerDown(e: PointerEvent, slotIndex: number, pieceEl: HTMLDivElement, captureEl: HTMLElement | null = null): void {
     if (!match.canPlay || dragState) return;
     if (e.button !== 0 || (e.pointerType === 'touch' && !e.isPrimary)) return;
     const piece = tray[slotIndex];
     if (!piece) return;
     if (!canFitAnywhere(piece.matrix, grid)) {
-      audio.sfx.invalid();
-      nativeBridge.hapticInvalid();
+      rejectPlacement(slotIndex);
       return;
     }
 
@@ -304,6 +309,9 @@ export function bindBoardInput(
   // Whole-slot forgiving touch targets bound once on permanent tray slot containers
   const trayEl = document.getElementById('tray');
   traySlotEls.forEach((slotEl, idx) => {
+    slotEl.addEventListener('animationend', (event) => {
+      if (event.animationName === 'rejectMove') slotEl.classList.remove('rejected');
+    });
     slotEl.addEventListener('pointerdown', (e) => {
       const pieceEl = slotEl.querySelector<HTMLDivElement>('.tray-piece');
       if (pieceEl) onPiecePointerDown(e, idx, pieceEl, slotEl);
@@ -357,8 +365,7 @@ export function bindBoardInput(
     if (target) {
       placePiece(selectedSlot, target.r, target.c);
     } else {
-      audio.sfx.invalid();
-      nativeBridge.hapticInvalid();
+      rejectPlacement(selectedSlot);
     }
   });
 

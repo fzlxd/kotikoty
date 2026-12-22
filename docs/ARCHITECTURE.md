@@ -1,4 +1,4 @@
-# Архитектура (`v1.7.0`)
+# Архитектура (`v1.7.1`)
 
 ## Слои модулей (TypeScript 7 + Vite 8)
 
@@ -17,6 +17,7 @@ index.html
         │     └── profanity.ts       (общий RU/EN/транслит фильтр матов для клиента и api/)
         ├── api/                     (Node.js Vercel Functions, явные .js ESM-импорты)
         │     ├── leaderboard.ts     (GET/POST /api/leaderboard, Upstash Redis, rate limit)
+        │     ├── _leaderboardStore.ts (профили и атомарная запись в Redis)
         │     └── _leaderboardLogic.ts (валидация, SHA-256 токены, tie-break)
         ├── src/platform/            (граница Web ↔ Capacitor Native)
         │     ├── player.ts          (профиль и рекорд)
@@ -64,24 +65,24 @@ index.html
 
 Импортируются в `src/main.ts` в строгом каскадном порядке (Vite объединяет их в один минифицированный CSS-файл без водопадов запросов):
 
-1. `tokens.css` — палитра, переменные `safe-area-inset-*`, блокировка rubber-band/callout на iOS, standalone-фикс `100vh`, каркас `.app-shell`.
+1. `tokens.css` — локальные шрифты, логотип, подложки пяти котиков, палитра, переменные `safe-area-inset-*`, блокировка rubber-band/callout на iOS, standalone-фикс `100vh`, каркас `.app-shell`.
 2. `board.css` — HUD, поле `8×8`, глянцевый блеск `.cat-shine` / `.cat-glint`, GPU-анимация схождения `.cell.clearing`, попапы `#callouts-layer`, верхние баннеры `#banner-layer` (внутри `.board-stage`, `top: -38px` desktop, `-30px` small phones, `-12px` landscape, без перекрытия `.hud`).
 3. `tray.css` — лоток фигур (раздельные `.tray-spawn` и `.tray-return`), `#drag-layer` и `#bubble-canvas`.
 4. `modals.css` — единый пастельный стиль модалок с безопасными отступами `safe-area-inset-*` и строкой версии `.settings-version`.
 5. `loader.css` — экран загрузки с двумя SVG-котиками и безопасными отступами.
-6. `responsive.css` — брейкпоинты для iPad/планшетов (`>=700×900`), iPhone 15/16/Pro Max (`<=390px`), iPhone SE (`max-height: 680px`), компактного мобильного landscape (`max-height: 520px`).
+6. `responsive.css` — брейкпоинты для iPad/планшетов (`>=700×900`), iPhone 15/16/Pro Max (`<=390px`), iPhone SE (`max-height: 680px`), компактного мобильного landscape (`max-height: 560px`).
 
 ## Анимационный конвейер
 
 - Горячие анимации (`tileShineSweep`, `tileGlintTwinkle`, `clearConverge`, `floatCallout`, `bannerPop`, `bannerSheen`, `popIn`, `boardPop`, `boardMega`, `scoreBump`, `dragPickIn`) используют только GPU-свойства `transform` и `opacity`.
 - `.cat-shine` имеет `overflow: hidden` и `border-radius: inherit`; `.cat-tile` остаётся `overflow: visible`, сохраняя выступающие ушки котиков.
-- Звезда `.cat-glint` вынесена на `::before` с `clip-path`, а `filter: drop-shadow` применён к родителю, чтобы ореол не срезался.
+- Звезда `.cat-glint` использует `clip-path` и радиальный градиент. На очищаемых плитках нет фильтра тени.
 - Во время `.cell.clearing` сдвигается только `.cat-tile` с глубиной `--clear-z` — ячейка остаётся пустой и раскрывается от краёв к центру.
 
 ## Двойной Canvas FX (`src/engine/fx.ts`)
 
 1. `#fx-canvas` (внутри `.board-frame`, `z-index: 8`): звёздные конфетти на `All Clear`.
-2. `#bubble-canvas` (на весь экран, `position: fixed`, `pointer-events: none`, `z-index: 90`): полые радужные мыльные пузырики, кольца расхождения `centerRings`, пассивные тап-всплески и интерполированный след указателя (`MAX_BUBBLES = 150`, сброс на `pointerout`, фильтр скачков `> 240px`).
+2. `#bubble-canvas` (на весь экран, `position: fixed`, `pointer-events: none`, `z-index: 60`): полые радужные мыльные пузырики, кольца расхождения `centerRings`, пассивные тап-всплески и интерполированный след указателя (`MAX_BUBBLES = 150`, сброс на `pointerout`, фильтр скачков `> 240px`).
 
 ## Аудиосистема (`src/engine/audio.ts`)
 
@@ -92,7 +93,7 @@ index.html
   - `100%` → `1.0` (`0.00 dB`)
 - **Эталон громкости:** `public/assets/audio/bgm.mp3` (`-18.42 dBFS` active RMS, `-2.99 dBFS` peak).
 - **DSP-нормализация постановки:** `public/assets/audio/place.wav` нормализован через `ffmpeg` (`volume=14.0dB, alimiter=limit=0.69`) до `-18.29 dBFS` active RMS и `-3.22 dBFS` peak.
-- **SFX-шина:** `sfxPreBus` → `DynamicsCompressorNode(threshold: -6, knee: 4, ratio: 4, attack: 0.002, release: 0.08)` → `sfxMasterGain(sliderToGain(vol))` → общая шина музыки и эффектов → `destination`. При поддержке `WaveShaperNode` пики выше 0,8 плавно ограничиваются до 0,99. Все 12 SFX откалиброваны в Chrome `OfflineAudioContext` в диапазон `-19.35 … -18.27 dBFS` active RMS при пиках `<= -2.91 dBFS`.
+- **SFX-шина:** `sfxPreBus` → `DynamicsCompressorNode(threshold: -6, knee: 4, ratio: 4, attack: 0.002, release: 0.08)` → `sfxMasterGain(sliderToGain(vol))` → общая шина музыки и эффектов → `destination`. При поддержке `WaveShaperNode` пики выше 0,8 плавно ограничиваются до 0,99. Сигнал после ограничителя проверяет `npm run test:audio`. В Chrome для 12 вариантов эффектов получено от −19,39 до −17,26 дБFS при пороге активности 0,001.
 - **Значение громкости по умолчанию для музыки и звуковых эффектов одинаковое:** **`55%`**.
 - **Пауза и звук.** После старта `blur`, `pagehide`, `freeze` и скрытие документа приостанавливают аудио с сохранением позиции, останавливают игровые таймеры, анимации поля и циклы canvas. Нативный `<dialog>` блокирует интерфейс, сохраняя открытое окно под ним. Возврат фокуса оставляет паузу. Только кнопка «Продолжить» синхронно вызывает `audio.resumeFromBackground({ fromGesture: true })` и возвращает таймерам остаток времени. До «Играть» при возврате достаточно `audio.clearBackgroundState()`.
 - При инициализации вызывается `audio.prepareUnlock()`, чтобы любой жест во время экрана загрузки заранее разблокировал `AudioContext`, не запуская музыку до нажатия «Играть». Флаг `bgmRequested` отделяет запрос музыки от ранней разблокировки (сбрасывается при явном мьюте, сохраняется при уходе в фон и позволяет `ensureAudio()` дозапустить BGM, если контекст создаётся уже `'running'`), а при переходе `<audio>` fallback → Web Audio сохраняется `bgmAudioEl.currentTime`. Восстановление работает одинаково на всех устройствах и браузерах (без UA-проверок): feature-detection `navigator.audioSession.type = 'playback'`, универсальный 1-сэмпловый праймер `primeAudioHardware`, отложенный `150ms` цикл `suspend() → resume()` (если часы `currentTime` не пошли сами, под флагом `isPerformingPipelineKick`), `260ms` watchdog по `currentTime` и синхронное пересоздание `AudioContext` на первом жесте для `'interrupted'`/`'closed'`/зависшего `'running'` контекста (кулдаун `600ms`, из кешированных `rawBytes`), экран загрузки завершается кнопкой «Играть» (`#loader-play-btn` → `audio.unlockFromGesture()` синхронно внутри `click`: праймер, `resume()` и старт BGM), разблокировка только по доверенным активациям iOS `touchend`/`click`/`keydown` (без `pointerdown`/`touchstart`/`pointerup`), праймер `primeAudioHardware` на каждом жесте даже при `running` (включая режим «только SFX» и `blur` без `focus`), `250ms` окно доигрывания SFX после `resume()`, сброс неудачных decode-промисов и пропуск `Range`-запросов в `sw.js`.
@@ -108,7 +109,7 @@ index.html
 - Нативная тактильная отдача через `src/platform/nativeBridge.ts` с простым переключателем **Вкл / Выкл** (`.toy-switch`, `kotikoty_haptics_enabled_v1`), анти-усталостным троттлингом `>= 28ms` и чёткими паттернами:
   - iOS / Android (Capacitor 9): `@capacitor/haptics` (`selectionChanged`, `ImpactStyle.Light/Medium/Heavy`, `NotificationType.Success/Warning/Error`);
   - Android Web / PWA: `navigator.vibrate` (`snapPreview: 10ms`, `place/preview: 20ms`, паттерны очисток/комбо);
-  - iOS 17.4–18+ Safari: встроенный во вьюпорт прокси `<input type="checkbox" switch class="sr-haptic-proxy-input">` + `<label class="sr-haptic-proxy">` (`top: 0; left: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden;`, `stopPropagation()`, без `display: none` / `visibility: hidden` / inline-стилей) для тактильного отклика Taptic Engine (при включённых «Системных тактильных откликах» iOS); на старых iOS и desktop без `navigator.vibrate` — безопасный no-op (на desktop статус `'Включена (для телефона)'`).
+  - Веб-браузер без `navigator.vibrate` пропускает вибрацию. Искусственных нажатий и скрытых переключателей нет.
   - Разнесение событий в `main.ts`: `hapticPlace()` вызывается только на ходах без очистки (не перебивает `hapticClear()`), `hapticTrayRefill()` задержан на `65ms`, тап по фигуре не дублирует `hapticPick()`.
   События: `hapticUiTap`, `hapticPick`, `hapticSnapPreview`, `hapticPlace`, `hapticClear(lines, combo)` (синхронно со всплеском пузыриков `205ms` и отдачей поля), `hapticAllClear`, `hapticNewRecord`, `hapticTrayRefill`, `hapticInvalid`, `hapticGameOver`, `hapticPreview`.
 - **Оптимизация анимаций для мобильных GPU (`v1.3.0`):** предрендеренный спрайт радужного мыльного пузырика `96×96` (убрано создание `LinearGradient` на каждый пузырик/кольцо в кадре), полностью убраны `backdrop-filter: blur(...)` и поклеточный `filter: drop-shadow(...)`, добавлен `contain: layout style` на `.board-frame` и `.tray`, анимация фоновых `.orb` отключена на touch-устройствах (`pointer: coarse`) и при `prefers-reduced-motion`.
@@ -134,7 +135,7 @@ index.html
    - При поиске в кеше SW игнорирует `Vary` только для точных URL публичных файлов сборки из `PRECACHE_URLS`. Так модули и стили доступны офлайн, даже если сервер выставляет `Vary: Origin`.
    - Хешированные JS/CSS в `/assets/*`: `immutable` (`max-age=31536000`).
    - Нехешированные `/assets/audio/*` и `/assets/images/*`: `max-age=86400, stale-while-revalidate=604800`.
-   - Vercel переключает продакшен атомарно — старые клиенты не получают битых чанков до завершения скачивания нового SW.
+   - Для новых файлов шрифтов выбирать новые имена при замене содержимого из-за политики immutable. Во время активной партии обновление ждёт перезапуска или явного выбора игрока.
 4. **Реальная таблица лидеров без тестовых данных (`src/platform/storage.ts`):**
    - `loadLeaderboard()` возвращает `[]` на чистой установке и автоматически вырезает устаревшие `seeded: true` записи из прошлых версий с переподписью `kotikoty_leaderboard_v2`.
    - `updatePlayerProfile` переносит строку при смене имени с сохранением рекорда и комбо. В интерфейсе учитывается только ответ последнего запроса к рейтингу.
@@ -145,10 +146,11 @@ index.html
 
 ## Общая онлайн-таблица лидеров и модерация имён (`v1.4.0–v1.4.3`)
 
-- **Сервер (`api/leaderboard.ts`, `api/_leaderboardLogic.ts`):** Node.js Vercel Function на Fluid Compute + **Upstash Redis** (`kotikoty-leaderboard`, `fra1`, Free tier):
+- **Сервер (`api/leaderboard.ts`, `api/_leaderboardLogic.ts`, `api/_leaderboardStore.ts`):** Node.js Vercel Function на Fluid Compute + **Upstash Redis** (`kotikoty-leaderboard`, `fra1`, Free tier):
   - `kotikoty:lb:zset` — Sorted Set (`score * 1000 + maxCombo`, мгновенный Топ-10 и честный tie-break по комбо);
   - `kotikoty:lb:profiles` — Hash с профилем (`id`, `tokenHash`, `name`, `score`, `maxCombo`, `avatar`, `updatedAt`);
   - `GET /api/leaderboard?playerId=<uuid>` и `POST /api/leaderboard` всегда отдаются с `Cache-Control: no-store` и обходятся Service Worker (`if (url.pathname.startsWith('/api/')) return;`).
+  - Запись через Redis-скрипт проверяет неизменность прочитанного профиля и обновляет обе структуры за одну операцию. См. [SECURITY.md](SECURITY.md).
   - Наблюдаемость: `@vercel/functions` `metric('leaderboard.read' | 'leaderboard.submit' | 'leaderboard.duration_ms')`.
 - **Клиент (`src/platform/leaderboardApi.ts` + `src/ui/dialogs/ranking.ts`):**
   - У каждого устройства создаётся стабильный `playerId` (UUID v4) и секретный `playerToken` — игроки с одинаковыми никами не перезаписывают друг друга.
@@ -162,7 +164,7 @@ index.html
 
 - `vh`-фолбеки перед каждым `dvh` (`@supports (height: 100dvh)`) для старых iOS Safari (< 15.4) и Android WebView.
 - `button, input { font-family: inherit; }`, стандартный `font-weight: 800`, `font-size: 16px` на `#player-name-input` (исключает автозум в iOS Safari).
-- Белая обводка логотипа `.brand-title` через `text-shadow` по умолчанию + `@supports (paint-order: stroke fill)`.
-- `-webkit-text-fill-color: transparent` и `text-shadow: none` на градиентных баннерах и логотипе прелоадера.
+- Белая обводка логотипа `.brand-title` и `.loader-logo` через `text-shadow` по умолчанию + `@supports (paint-order: stroke fill)`.
+- `-webkit-text-fill-color: transparent` и `text-shadow: none` на градиентных баннерах и числах бонусов.
 - `-webkit-clip-path` для `.cat-glint`, `-webkit-overflow-scrolling: touch`, `::-moz-range-track` для Firefox, `transform` вместо standalone `scale` в `.toy-switch`.
 - Fallback `ctx.rect()` при отсутствии `ctx.roundRect()` в `src/engine/fx.ts` и раздельные записи `"any"` / `"maskable"` в `public/manifest.webmanifest`.

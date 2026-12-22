@@ -1,13 +1,13 @@
 /* Piece Tray (3D puffy clay dock — zero backdrop-filter) */
 .tray {
   width: 100%;
-  max-width: calc(var(--board-size) + var(--board-pad) * 2);
+  max-width: max(328px, calc(var(--board-size) + var(--board-pad) * 2 + 4px));
   height: clamp(108px, 16.5vh, 136px);
   height: clamp(108px, 16.5dvh, 136px);
   padding: 10px;
   border-radius: 24px;
-  background: linear-gradient(180deg, #ffffff 0%, #f1ecff 100%);
-  border: 2px solid #ffffff;
+  background: var(--panel);
+  border: 2px solid var(--highlight);
   box-shadow: 0 5px 0 var(--clay-lip), var(--shadow-soft), inset 0 2px 0 rgba(255, 255, 255, 0.96);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -18,7 +18,7 @@
 
 .tray-slot {
   border-radius: 16px;
-  background: linear-gradient(180deg, #f3efff 0%, #e7f0ff 100%);
+  background: var(--well);
   border: 1.5px solid rgba(255, 255, 255, 0.92);
   box-shadow: inset 0 2px 5px rgba(102, 86, 176, 0.11);
   display: flex;
@@ -32,7 +32,7 @@
 .tray-piece {
   display: grid;
   cursor: grab;
-  padding: 6px;
+  padding: 3px;
   border-radius: 12px;
   touch-action: none;
   overflow: visible;
@@ -57,8 +57,10 @@
   100% { opacity: 1; transform: scale(1); }
 }
 
-.tray-piece:hover {
-  transform: scale(1.06);
+@media (hover: hover) and (pointer: fine) {
+  .tray-piece:hover {
+    transform: scale(1.06);
+  }
 }
 
 .tray-piece.pressing {
@@ -68,7 +70,7 @@
 .tray-piece.selected {
   transform: scale(1.09);
   background: rgba(255, 255, 255, 0.62);
-  box-shadow: 0 0 0 2.5px #8e6df5, 0 8px 20px rgba(114, 88, 212, 0.26);
+  box-shadow: 0 0 0 2.5px var(--selection), 0 8px 20px rgba(114, 88, 212, 0.26);
 }
 
 .tray-piece.dragging {
@@ -79,13 +81,13 @@
 }
 
 .tray-piece.unplaceable {
-  opacity: 0.4;
+  opacity: var(--disabled-opacity);
   filter: saturate(0.45);
   cursor: not-allowed;
 }
 
 .tray-piece .cat-tile {
-  border-radius: 9px;
+  border-radius: 28%;
 }
 
 .tray-piece .cat-photo {
@@ -139,4 +141,20 @@
 @keyframes dragPickIn {
   0% { transform: scale(0.84); }
   100% { transform: scale(1); }
+}
+
+.drag-piece.invalid .cat-tile {
+  outline: 2px dashed var(--invalid);
+  opacity: 0.72;
+}
+
+.tray-slot.rejected {
+  outline: 2px dashed var(--invalid);
+  animation: rejectMove 300ms ease;
+}
+
+@keyframes rejectMove {
+  0%, 100% { transform: translateX(0); }
+  25%, 75% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
 }

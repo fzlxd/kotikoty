@@ -19,13 +19,15 @@ npm run build        # tsc --noEmit && vite build -> dist/ (+ version.json & sw.
 npm run check        # unit tests, typed build, layer/cycle, size and release checks
 npm run cap:check    # temporary Android/iOS sync and iOS plist round trip after build
 npm run test:browser # muted Chrome with and without storage and canvas after build
+npm run test:layout  # 20 viewports in muted Chrome, Firefox and WebKit after build
+npm run test:audio   # muted Chrome with a signal meter on the real mix bus
 npm run test:perf    # muted Chrome on local preview, 1x and 6x CPU slowdown
 npm run cap:sync     # build + npx cap sync (after cap add ios/android)
 ```
 
 ## Architecture Boundaries
 - `src/core/` (`match`, `leaderboard`, `constants`, `rules`, `balance`, `integrity`, `playerName`, `profanity`): **pure game logic only**. Never import DOM APIs, `window`, or Capacitor here (`profanity.ts` is shared between client and `api/`).
-- `api/` (`leaderboard.ts`, `_leaderboardLogic.ts`): Node.js Vercel Functions backed by Upstash Redis (`KV_REST_API_URL` / `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_*`). Underscore-prefixed helpers are not HTTP routes.
+- `api/` (`leaderboard.ts`, `_leaderboardLogic.ts`, `_leaderboardStore.ts`): Node.js Vercel Functions backed by Upstash Redis (`KV_REST_API_URL` / `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_*`). Underscore-prefixed helpers are not HTTP routes.
 - `src/platform/` (`player`, `storage`, `nativeBridge`, `updater`, `leaderboardApi`): Web ↔ Native boundary. All persistence, sanitization, reset epoch, haptics, global API sync, and seamless update lifecycle go through here.
 - `src/engine/` (`audio`, `soundEffects`, `effectBudget`, `fx`, `gameTimers`, `preloader`): media, dual-canvas soap bubbles/particles, and weighted preloader.
 - `src/main.ts` connects the features. Keep match transitions in `core/match.ts`, pointer input and previews in `ui/board/`, profile and leaderboard views in `ui/dialogs/`, and background handling in `ui/lifecycle.ts`.
@@ -51,6 +53,8 @@ npm run cap:sync     # build + npx cap sync (after cap add ios/android)
 - Adding new external dependencies, analytics, or backend endpoints.
 
 ### ALWAYS
+- Preserve the local Fredoka 700 wordmark and Nunito UI, WOFF2 preloads, offline cache and both OFL notices. Keep the existing portraits. See [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) and [docs/ASSETS.md](docs/ASSETS.md).
+- Keep Redis record updates atomic. Test competing writes on an isolated local Redis socket. Do not log request data, credentials or raw storage errors. Use official vibration APIs only. See [docs/TESTING.md](docs/TESTING.md) and [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Read `AGENTS.md` and the relevant `docs/` files before editing** so changes stay consistent with established naming (`camelCase` TS, `kebab-case` CSS, `UPPER_SNAKE_CASE` docs), module boundaries, CSS order, and existing mechanics.
 - **Isolate test fixtures strictly inside `tests/`** — never import test helpers or fake records from `src/`.
 - **Single version source:** Only edit `"version"` in `package.json` (SemVer `X.Y.Z`) and run `npm install --package-lock-only`. `vite.config.ts` injects `__APP_VERSION__` and emits `dist/version.json` + `dist/sw.js` automatically.

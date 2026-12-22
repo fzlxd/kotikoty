@@ -71,7 +71,7 @@ export function isValidReleaseManifest(raw: unknown): raw is ReleaseManifest {
   );
 }
 
-export interface AppUpdaterOptions {
+interface AppUpdaterOptions {
   currentVersion: string;
   isNative: boolean;
   otaAdapter?: OtaAdapter;

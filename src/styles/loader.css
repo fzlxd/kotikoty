@@ -12,7 +12,7 @@
     calc(24px + var(--safe-right))
     calc(36px + var(--safe-bottom))
     calc(24px + var(--safe-left));
-  background: linear-gradient(145deg, var(--bg-1) 0%, var(--bg-2) 52%, var(--bg-3) 100%);
+  background: var(--sky);
   touch-action: none;
   transition: opacity 0.42s ease, transform 0.42s ease;
 }
@@ -29,7 +29,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 24px;
 }
 
 .loader-icon-wrap {
@@ -42,7 +42,7 @@
   width: 128px;
   height: 128px;
   border-radius: 36px;
-  background: linear-gradient(155deg, #efe7ff 0%, #c6afff 48%, #88cefa 100%);
+  background: linear-gradient(155deg, #fff0e4, #ecabdb 48%, #9272e4);
   border: 2px solid rgba(255, 255, 255, 0.92);
   box-shadow:
     0 20px 46px rgba(108, 86, 194, 0.28),
@@ -88,16 +88,7 @@
 }
 
 .loader-logo {
-  font-size: 40px;
-  line-height: 1.05;
-  font-weight: 900;
-  letter-spacing: -0.03em;
-  background: linear-gradient(125deg, #7d57e8 0%, #3ca1ee 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 6px 16px rgba(108, 92, 198, 0.16));
+  font-size: clamp(40px, 13vw, 56px);
 }
 
 .loader-bottom {
@@ -280,7 +271,7 @@
 .loader-pct {
   font-size: 15px;
   font-weight: 900;
-  color: #6b4cd4;
+  color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
 

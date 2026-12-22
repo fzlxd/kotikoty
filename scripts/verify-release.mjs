@@ -23,6 +23,17 @@ function files(dir) {
     .map((entry) => join(entry.parentPath, entry.name).split(sep).join('/'));
 }
 
+const fonts = files('dist/assets/fonts').filter(file => file.endsWith('.woff2'));
+assert.equal(fonts.length, 3);
+for (const font of fonts) {
+  const relativePath = font.replace('dist/', './');
+  assert.ok(html.includes('href="' + relativePath + '" as="font"'), 'Missing preload: ' + font);
+  assert.ok(sw.includes(JSON.stringify(relativePath)), 'Missing cached font: ' + font);
+}
+for (const font of ['Fredoka', 'Nunito']) {
+  assert.match(read('dist/assets/fonts/OFL-' + font + '.txt'), /SIL Open Font License/i);
+}
+
 let js = 0;
 for (const file of [...files('dist'), ...files('public'), ...files('src'), 'index.html']) {
   if (!/\.(?:html|css|js|ts|json|svg|webmanifest)$/.test(file)) continue;

@@ -9,6 +9,9 @@
   <meta name="apple-mobile-web-app-title" content="kotikoty" />
   <meta name="theme-color" content="#f2ebff" />
   <meta name="description" content="kotikoty — уютный пазл 8×8 с котиками, комбо-баннерами, мыльными пузыриками и таблицей лидеров" />
+  <link rel="preload" href="./assets/fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./assets/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./assets/fonts/nunito-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
@@ -31,7 +34,7 @@
           <img class="loader-icon-cat" src="./assets/images/cats/cat-lavender.png" alt="kotikoty" draggable="false" />
         </div>
       </div>
-      <div class="loader-logo">kotikoty</div>
+      <div class="loader-logo">koti<span>koty</span></div>
     </div>
 
     <div class="loader-bottom">
@@ -128,7 +131,7 @@
 
   <main class="app-shell" inert>
     <div class="brand-header">
-      <h1 class="brand-title">kotikoty</h1>
+      <h1 class="brand-title">koti<span>koty</span></h1>
     </div>
 
     <header class="hud">
@@ -288,7 +291,7 @@
 
       <form id="name-form" class="name-form" novalidate>
         <div class="name-input-row">
-          <input id="player-name-input" class="name-input" type="text" maxlength="36" autocomplete="nickname" placeholder="Например, Мурзик" aria-label="Имя игрока" />
+          <input id="player-name-input" class="name-input" type="text" maxlength="36" autocomplete="nickname" placeholder="Например, Мурзик" aria-label="Имя игрока" aria-errormessage="name-error" />
           <button id="random-name-btn" class="icon-btn game-btn-lav random-name-btn" type="button" title="Случайное имя" aria-label="Случайное имя">
             <svg viewBox="0 0 28 28" aria-hidden="true">
               <rect x="4" y="4" width="20" height="20" rx="6" fill="#ffffff" stroke="#8a68f2" stroke-width="2.2" />

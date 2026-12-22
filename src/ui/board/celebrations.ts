@@ -12,6 +12,9 @@ const calloutsLayerEl = document.getElementById('callouts-layer')!;
 
 export function createCelebrations(board: BoardView, fx: FxManager, gameTimers: GameTimers) {
   const { cellEls, getBoardMetrics } = board;
+  boardFrameEl?.addEventListener('animationend', (event) => {
+    if (event.target === boardFrameEl) boardFrameEl?.classList.remove('board-pop', 'board-mega');
+  });
 
   function newRecord(suppressNewRecordBanner: boolean): void {
     const bRect = boardEl.getBoundingClientRect();

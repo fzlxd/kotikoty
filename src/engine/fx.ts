@@ -46,7 +46,7 @@ interface PointerTrailState {
   accumDist: number;
 }
 
-export interface SoapBubbleOpts {
+interface SoapBubbleOpts {
   spread?: number;
   minR?: number;
   maxR?: number;
@@ -61,7 +61,7 @@ export interface SoapBubbleOpts {
   baseVy?: number;
 }
 
-export interface FxManagerOptions {
+interface FxManagerOptions {
   boardEl: HTMLElement;
   fxCanvas: HTMLCanvasElement;
   bubbleCanvas: HTMLCanvasElement | null;

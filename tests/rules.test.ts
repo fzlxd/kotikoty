@@ -10,9 +10,26 @@ import {
   getFullLines,
   resolveCelebration,
 } from '../src/core/rules';
-import { ALL_CLEAR_BONUS, GRID_SIZE } from '../src/core/constants';
+import { ALL_CLEAR_BONUS, GRID_SIZE, SHAPES } from '../src/core/constants';
 
 describe('rules', () => {
+  it('covers all 37 shapes at every origin, including internal gaps and the last row/column', () => {
+    expect(new Set(SHAPES.map(s => JSON.stringify(s.matrix))).size).toBe(37);
+    const grid = createEmptyGrid();
+    for (const { matrix } of SHAPES) {
+      for (let r = -1; r <= GRID_SIZE; r++) for (let c = -1; c <= GRID_SIZE; c++) {
+        const inside = r >= 0 && c >= 0 && r + matrix.length <= GRID_SIZE && c + matrix[0].length <= GRID_SIZE;
+        expect(canPlace(matrix, r, c, grid)).toBe(inside);
+        if (!inside) continue;
+        matrix.forEach((row, dr) => row.forEach((filled, dc) => {
+          grid[r + dr][c + dc] = 0;
+          expect(canPlace(matrix, r, c, grid)).toBe(!filled);
+          grid[r + dr][c + dc] = null;
+        }));
+      }
+    }
+  });
+
   it('validates piece bounds and overlap', () => {
     const grid = createEmptyGrid();
     const sq = [[1, 1], [1, 1]];

@@ -1,6 +1,6 @@
 import { ASSET_PATHS, CAT_PALETTES } from '../core/constants';
 
-export interface SplashPreloaderOptions {
+interface SplashPreloaderOptions {
   loaderScreen: HTMLElement | null;
   loaderTrackWrap: HTMLElement | null;
   loaderFillLeft: HTMLElement | null;
@@ -144,8 +144,11 @@ export function runSplashPreloader({
       if (buf && onBgmBytes) onBgmBytes(buf);
     });
 
-    const fontsTask = (document.fonts && document.fonts.ready
-      ? document.fonts.ready.catch(() => {})
+    const fontsTask = (document.fonts?.load
+      ? Promise.allSettled([
+          document.fonts.load('900 32px "Nunito Variable"', 'Счёт Ёж 0123 ×'),
+          document.fonts.load('700 40px Fredoka', 'kotikoty'),
+        ])
       : Promise.resolve()
     ).then(() => {
       state.fonts = 1;

@@ -1,20 +1,15 @@
-import { MAX_AVATAR_INDEX, PUBLIC_API_ORIGIN, TOP_LIMIT } from '../src/core/leaderboard.js';
+import { PUBLIC_API_ORIGIN, TOP_LIMIT } from '../src/core/leaderboard.js';
 import { Redis } from '@upstash/redis';
 import { metric } from '@vercel/functions';
 import {
-  computeCompositeScore,
   hashSecret,
   isValidPlayerId,
-  safeHashEquals,
-  sanitizeLeaderboardName,
   toPublicEntry,
   validateSubmitBody,
   type PublicLeaderboardEntry,
-  type StoredLeaderboardProfile,
 } from './_leaderboardLogic.js';
+import { parseStoredProfile, PROFILES_KEY, saveRecord, ZSET_KEY } from './_leaderboardStore.js';
 
-const ZSET_KEY = 'kotikoty:lb:zset';
-const PROFILES_KEY = 'kotikoty:lb:profiles';
 const MAX_BODY_BYTES = 4096;
 const RATE_WINDOW_SEC = 60;
 const RATE_LIMIT_GET = 120;
@@ -79,41 +74,9 @@ function getClientIpHash(request: Request): string {
 async function isRateLimited(redis: Redis, request: Request, method: 'GET' | 'POST'): Promise<boolean> {
   const limit = method === 'POST' ? RATE_LIMIT_POST : RATE_LIMIT_GET;
   const key = `kotikoty:rl:${method}:${getClientIpHash(request)}`;
-  const count = await redis.incr(key);
-  if (count === 1) {
-    await redis.expire(key, RATE_WINDOW_SEC);
-  }
+  // NX attaches or repairs the expiry without extending an existing window.
+  const [count] = await redis.multi().incr(key).expire(key, RATE_WINDOW_SEC, 'NX').exec<[number, number]>();
   return count > limit;
-}
-
-function parseStoredProfile(raw: unknown): StoredLeaderboardProfile | null {
-  if (!raw) return null;
-  let obj: unknown = raw;
-  if (typeof raw === 'string') {
-    try {
-      obj = JSON.parse(raw);
-    } catch {
-      return null;
-    }
-  }
-  if (!obj || typeof obj !== 'object') return null;
-  const rec = obj as Record<string, unknown>;
-  if (typeof rec.id !== 'string' || typeof rec.tokenHash !== 'string') return null;
-  const cleanName = sanitizeLeaderboardName(rec.name);
-  if (!cleanName) return null;
-  const score = Number(rec.score);
-  const maxCombo = Number(rec.maxCombo);
-  const avatar = Number(rec.avatar);
-  if (!Number.isFinite(score) || !Number.isFinite(maxCombo) || !Number.isFinite(avatar)) return null;
-  return {
-    id: rec.id,
-    tokenHash: rec.tokenHash,
-    name: cleanName,
-    score: Math.max(0, Math.round(score)),
-    maxCombo: Math.max(0, Math.round(maxCombo)),
-    avatar: Math.max(0, Math.min(MAX_AVATAR_INDEX, Math.round(avatar))),
-    updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : '',
-  };
 }
 
 interface SnapshotPayload {
@@ -135,7 +98,7 @@ async function readSnapshot(redis: Redis, playerId: string | null): Promise<Snap
     const profileMap = await redis.hmget<Record<string, unknown>>(PROFILES_KEY, ...topIds);
     top = topIds
       .map((id) => parseStoredProfile(profileMap ? profileMap[id] : null))
-      .filter((p): p is StoredLeaderboardProfile => p !== null)
+      .filter((profile) => profile !== null)
       .map(toPublicEntry);
   }
 
@@ -189,12 +152,34 @@ export async function GET(request: Request): Promise<Response> {
     const snapshot = await readSnapshot(redis, playerId);
     metric('leaderboard.read', 1, { outcome: 'success' });
     return jsonResponse(request, snapshot, 200);
-  } catch (err) {
-    console.error('GET /api/leaderboard failed:', err);
+  } catch {
     metric('leaderboard.read', 1, { outcome: 'error' });
     return jsonResponse(request, { error: 'Internal server error' }, 500);
   } finally {
     metric('leaderboard.duration_ms', Math.round(performance.now() - startedAt), { method: 'GET' });
+  }
+}
+
+// Bound memory even for streamed requests with no Content-Length.
+async function readBody(request: Request): Promise<string | null> {
+  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(MAX_BODY_BYTES);
+  let length = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return new TextDecoder().decode(bytes.subarray(0, length));
+      if (length + value.byteLength > MAX_BODY_BYTES) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
   }
 }
 
@@ -212,8 +197,8 @@ export async function POST(request: Request): Promise<Response> {
       return jsonResponse(request, { error: 'Too many requests' }, 429);
     }
 
-    const rawText = await request.text();
-    if (Buffer.byteLength(rawText, 'utf8') > MAX_BODY_BYTES) {
+    const rawText = await readBody(request);
+    if (rawText === null) {
       metric('leaderboard.submit', 1, { outcome: 'payload_too_large' });
       return jsonResponse(request, { error: 'Payload too large' }, 413);
     }
@@ -232,44 +217,20 @@ export async function POST(request: Request): Promise<Response> {
       return jsonResponse(request, { error: validated.error }, 400);
     }
 
-    const { playerId, playerToken, name, score, maxCombo, avatar } = validated.value;
-    const tokenHash = hashSecret(playerToken);
-    const existingRaw = await redis.hget<unknown>(PROFILES_KEY, playerId);
-    const existing = parseStoredProfile(existingRaw);
-
-    if (existing && !safeHashEquals(existing.tokenHash, tokenHash)) {
+    const result = await saveRecord(redis, validated.value);
+    if (result === 'forbidden') {
       metric('leaderboard.submit', 1, { outcome: 'forbidden' });
       return jsonResponse(request, { error: 'Player token mismatch' }, 403);
     }
-
-    // Ignore brand-new 0-score profiles so the global Top-10 stays full of real played runs
-    if (!existing && score === 0) {
-      const snapshot = await readSnapshot(redis, playerId);
+    const snapshot = await readSnapshot(redis, validated.value.playerId);
+    if (result === 'ignored_zero') {
       metric('leaderboard.submit', 1, { outcome: 'ignored_zero' });
       return jsonResponse(request, { ...snapshot, accepted: false }, 200);
     }
 
-    const nextProfile: StoredLeaderboardProfile = {
-      id: playerId,
-      tokenHash: existing ? existing.tokenHash : tokenHash,
-      name,
-      score: Math.max(existing?.score ?? 0, score),
-      maxCombo: Math.max(existing?.maxCombo ?? 0, maxCombo),
-      avatar,
-      updatedAt: new Date().toISOString(),
-    };
-
-    const composite = computeCompositeScore(nextProfile.score, nextProfile.maxCombo);
-    const pipe = redis.pipeline();
-    pipe.hset(PROFILES_KEY, { [playerId]: JSON.stringify(nextProfile) });
-    pipe.zadd(ZSET_KEY, { score: composite, member: playerId });
-    await pipe.exec();
-
-    const snapshot = await readSnapshot(redis, playerId);
     metric('leaderboard.submit', 1, { outcome: 'success' });
     return jsonResponse(request, { ...snapshot, accepted: true }, 200);
-  } catch (err) {
-    console.error('POST /api/leaderboard failed:', err);
+  } catch {
     metric('leaderboard.submit', 1, { outcome: 'error' });
     return jsonResponse(request, { error: 'Internal server error' }, 500);
   } finally {

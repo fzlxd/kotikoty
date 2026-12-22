@@ -1,6 +1,8 @@
-# kotikoty — документация (`v1.7.0`)
+# kotikoty — документация (`v1.7.1`)
 
 Пазл-игра в стиле Block Blast (поле `8×8`) с пастельными 3D-котиками, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, выровненным звуком, автоматическими бесшовными обновлениями, онбордингом игрока с выбором котика, фильтром матов (RU/EN) и общей онлайн-таблицей лидеров (Топ-10) только для настоящих игроков.
+
+[Оформление](DESIGN_SYSTEM.md) · [Ресурсы](ASSETS.md) · [Проверки](TESTING.md) · [Замеры](PERFORMANCE.md) · [История версий](CHANGELOG.md)
 
 ## Структура проекта
 
@@ -9,18 +11,20 @@ kotikoty/
 ├── index.html                  # Точка входа с PWA/Apple мета-тегами и разметкой
 ├── AGENTS.md                   # Инструкции и 3-уровневые правила для ИИ-агентов (AAIF)
 ├── .github/workflows/ci.yml    # CI-проверка (typecheck, test:ci, build, hygiene & ESM guard)
-├── package.json                # Единый источник версии (1.7.0), скрипты и зависимости
+├── package.json                # Единый источник версии (1.7.1), скрипты и зависимости
 ├── tsconfig.json               # Строгий TypeScript 7-конфиг (включает src, api, tests)
 ├── vite.config.ts              # Vite 8 (base: './', __APP_VERSION__, генерация version.json & sw.js)
 ├── capacitor.config.ts         # Конфиг Capacitor 9 для iOS (SPM) и Android
 ├── vercel.json                 # Сборка Vite, CSP (worker-src 'self'), кеш SW/version.json/API
 ├── api/                        # Node.js Vercel Functions (Upstash Redis)
 │   ├── leaderboard.ts          # GET/POST /api/leaderboard (rate limit, CORS, метрики)
+│   ├── _leaderboardStore.ts    # Согласованная запись профиля и позиции в Redis
 │   └── _leaderboardLogic.ts    # Чистая валидация, SHA-256 токены, tie-break (не HTTP-роут)
 ├── public/
 │   ├── manifest.webmanifest    # Манифест PWA (portrait, standalone, раздельные any/maskable)
 │   ├── icons/                  # icon-192.png, icon-512.png, apple-touch-icon.png
 │   └── assets/
+│       ├── fonts/              # Fredoka, Nunito и тексты OFL
 │       ├── audio/
 │       │   ├── bgm.mp3         # Фоновая музыка (-18.42 dBFS active RMS)
 │       │   └── place.wav       # Нормализованный звук постановки (-18.29 dBFS active RMS)
@@ -57,7 +61,11 @@ kotikoty/
 ├── tests/                      # Vitest и браузерные проверки Playwright
 └── docs/
     ├── README.md               # Навигация и соглашения проекта
-    ├── STACK.md                # Выбор стека и замеры производительности
+    ├── STACK.md                # Выбор стека и зависимости
+    ├── DESIGN_SYSTEM.md        # Визуальные роли, типографика, состояния
+    ├── ASSETS.md               # Происхождение и лицензии
+    ├── PERFORMANCE.md          # Сравнение сборок и ограничения
+    ├── TESTING.md              # Проверки и мобильные сценарии
     ├── GAME_DESIGN.md          # Правила, баланс, очки, комбо-баннеры и Game Over
     ├── ARCHITECTURE.md         # Слои модулей, CSS, кроссбраузерность, обновления, API и звук
     ├── SECURITY.md             # Модель угроз, CSP, серверная валидация, XSS и целостность
@@ -83,7 +91,7 @@ kotikoty/
 ## Локальный запуск
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 

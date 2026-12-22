@@ -68,7 +68,7 @@ function findSmartFits(matrix: ShapeMatrix, targetGrid: Grid, limit = 6): FitCan
   return picked;
 }
 
-function evaluateHandSolvability(pieces: readonly TrayPiece[], targetGrid: Grid): { solvable: boolean; clears: boolean } {
+function evaluateHandSolvability(pieces: readonly TrayPiece[], targetGrid: Grid, preferClear: boolean): { solvable: boolean; clears: boolean } {
   const perms: ReadonlyArray<readonly [number, number, number]> = [
     [0, 1, 2], [0, 2, 1],
     [1, 0, 2], [1, 2, 0],
@@ -84,11 +84,16 @@ function evaluateHandSolvability(pieces: readonly TrayPiece[], targetGrid: Grid)
       for (const f1 of fits1) {
         const sim2 = cloneGrid(sim1);
         const c1 = applyMatrixToGrid(sim2, pieces[perm[1]].matrix, f1.row, f1.col, pieces[perm[1]].color);
-        const f2 = findSmartFits(pieces[perm[2]].matrix, sim2, 1)[0];
-        if (f2) {
-          if (c0 > 0 || c1 > 0 || f2.cleared > 0) return { solvable: true, clears: true };
-          solvable = true;
+        const last = pieces[perm[2]].matrix;
+        // On sparse boards the first complete solution is enough.
+        if (!preferClear || c0 > 0 || c1 > 0) {
+          if (canFitAnywhere(last, sim2)) return { solvable: true, clears: c0 + c1 > 0 };
+          continue;
         }
+        const f2 = findSmartFits(last, sim2, 1)[0];
+        if (!f2) continue;
+        if (f2.cleared > 0) return { solvable: true, clears: true };
+        solvable = true;
       }
     }
   }
@@ -122,6 +127,7 @@ export function generateBalancedTray({
   });
 
   const occupancy = getBoardOccupancy(grid);
+  const preferClear = occupancy >= 0.4;
   let bestSolvable: TrayPiece[] | null = null;
   let bestPartial: TrayPiece[] | null = null;
 
@@ -139,9 +145,9 @@ export function generateBalancedTray({
     const colors = shuffledCatColors();
     const hand = shapes.map((s, i) => makePiece(s, colors[i]));
 
-    const check = evaluateHandSolvability(hand, grid);
+    const check = evaluateHandSolvability(hand, grid, preferClear);
     if (check.solvable) {
-      if (occupancy < 0.4 || check.clears) return hand;
+      if (!preferClear || check.clears) return hand;
       if (!bestSolvable) bestSolvable = hand;
     } else if (!bestPartial && hand.some((p) => canFitAnywhere(p.matrix, grid))) {
       bestPartial = hand;

@@ -15,7 +15,7 @@ const VALID_TOKEN = 'a'.repeat(48);
 describe('global leaderboard server validation logic', () => {
   it('rejects invisible names while preserving joined emoji', () => {
     const entry = { playerId: VALID_ID, playerToken: VALID_TOKEN, score: 1, maxCombo: 0, avatar: 0 };
-    for (const name of ['\u200d', '\u2800', '\u3164', '\ufe0f', '\u0301']) {
+    for (const name of [23, true, ['Луна'], {}, null, '\u200d', '\u2800', '\u3164', '\ufe0f', '\u0301']) {
       expect(validateSubmitBody({ ...entry, name }).ok).toBe(false);
     }
     const name = '🐈‍⬛';

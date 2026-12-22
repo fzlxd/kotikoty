@@ -87,7 +87,7 @@ export function createSettings() {
       if (!hapticsEnabled) {
         hapticsStatusEl.textContent = 'Выключена';
       } else if (nativeBridge.hapticsMode === 'unsupported') {
-        hapticsStatusEl.textContent = 'Включена (для телефона)';
+        hapticsStatusEl.textContent = 'Недоступна в браузере';
       } else {
         hapticsStatusEl.textContent = 'Включена';
       }

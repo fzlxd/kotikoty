@@ -1,4 +1,4 @@
-export type CellValue = number | null;
+type CellValue = number | null;
 export type Grid = CellValue[][];
 export type ShapeMatrix = ReadonlyArray<ReadonlyArray<number>>;
 
@@ -45,7 +45,7 @@ export interface MoveScoring {
   totalDelta: number;
 }
 
-export type CelebrationTier = '1' | '2' | '3' | 'mega' | 'record';
+type CelebrationTier = '1' | '2' | '3' | 'mega' | 'record';
 
 export interface CelebrationBanner {
   title: string;
