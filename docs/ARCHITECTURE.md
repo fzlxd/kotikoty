@@ -1,4 +1,4 @@
-# Архитектура (`v1.5.1`)
+# Архитектура (`v1.6.0`)
 
 ## Слои модулей (TypeScript 7 + Vite 8)
 
@@ -11,6 +11,7 @@ index.html
         │     ├── rules.ts           (математика поля, очки, группы очисток, баннеры)
         │     ├── balance.ts         (адаптивная генерация троек и спасение)
         │     ├── integrity.ts       (подписанный конверт localStorage + runLedger)
+        │     ├── playerName.ts      (общая очистка имени и проверка видимых символов)
         │     └── profanity.ts       (общий RU/EN/транслит фильтр матов для клиента и api/)
         ├── api/                     (Node.js Vercel Functions, явные .js ESM-импорты)
         │     ├── leaderboard.ts     (GET/POST /api/leaderboard, Upstash Redis, rate limit)
@@ -22,6 +23,7 @@ index.html
         │     └── updater.ts         (автообновление в простое + индикатор в партии + OtaAdapter)
         ├── src/engine/
         │     ├── audio.ts           (BGM + place.wav + SFX-шина с компрессором)
+        │     ├── gameTimers.ts      (таймеры партии с паузой)
         │     ├── fx.ts              (canvas искр + canvas прозрачных пузыриков)
         │     └── preloader.ts       (взвешенная предзагрузка ресурсов)
         └── src/ui/renderer.ts       (безопасный DOM-рендер, попапы, баннеры, empty state, твин счёта)
@@ -67,14 +69,15 @@ index.html
   - `100%` → `1.0` (`0.00 dB`)
 - **Эталон громкости:** `public/assets/audio/bgm.mp3` (`-18.42 dBFS` active RMS, `-2.99 dBFS` peak).
 - **DSP-нормализация постановки:** `public/assets/audio/place.wav` нормализован через `ffmpeg` (`volume=14.0dB, alimiter=limit=0.69`) до `-18.29 dBFS` active RMS и `-3.22 dBFS` peak.
-- **SFX-шина:** `sfxPreBus` → `DynamicsCompressorNode(threshold: -6, knee: 4, ratio: 4, attack: 0.002, release: 0.08)` → `sfxMasterGain(sliderToGain(vol))` → `destination`. Все 12 SFX откалиброваны в Chrome `OfflineAudioContext` в диапазон `-19.35 … -18.27 dBFS` active RMS при пиках `<= -2.91 dBFS`.
+- **SFX-шина:** `sfxPreBus` → `DynamicsCompressorNode(threshold: -6, knee: 4, ratio: 4, attack: 0.002, release: 0.08)` → `sfxMasterGain(sliderToGain(vol))` → общая шина музыки и эффектов → `destination`. При поддержке `WaveShaperNode` пики выше 0,8 плавно ограничиваются до 0,99. Все 12 SFX откалиброваны в Chrome `OfflineAudioContext` в диапазон `-19.35 … -18.27 dBFS` active RMS при пиках `<= -2.91 dBFS`.
 - **Значение громкости по умолчанию для музыки и звуковых эффектов одинаковое:** **`55%`**.
-- **Автопауза в фоне и единое восстановление (`v1.4.5–v1.4.12`):** при `visibilitychange` (`hidden`), `blur`, `pagehide` и `freeze` вызывается `audio.suspendForBackground()` (останавливает `bgmSource` с сохранением позиции `bgmOffset`, ставит `<audio>` на паузу, вызывает `audioCtx.suspend()`, запоминает `recoveryStartClock`, ставит `needsHardwareRecovery = true` и блокирует отложенные старты/SFX). При `focus`, `pageshow`, `resume` и возврате вкладки вызывается `audio.resumeFromBackground()` (после `splashReady`) либо `audio.clearBackgroundState()` (до `splashReady`, чтобы предзагрузочный `blur`/`hidden` не оставлял `isBackgrounded = true` и снятый unlock на старте). При инициализации вызывается `audio.prepareUnlock()`, чтобы любой жест во время экрана загрузки заранее разблокировал `AudioContext`, не запуская музыку до нажатия «Играть». Флаг `bgmRequested` отделяет запрос музыки от ранней разблокировки (сбрасывается при явном мьюте, сохраняется при уходе в фон и позволяет `ensureAudio()` дозапустить BGM, если контекст создаётся уже `'running'`), а при переходе `<audio>` fallback → Web Audio сохраняется `bgmAudioEl.currentTime`. Восстановление работает одинаково на всех устройствах и браузерах (без UA-проверок): feature-detection `navigator.audioSession.type = 'playback'`, универсальный 1-сэмпловый праймер `primeAudioHardware`, отложенный `150ms` цикл `suspend() → resume()` (если часы `currentTime` не пошли сами, под флагом `isPerformingPipelineKick`), `260ms` watchdog по `currentTime` и синхронное пересоздание `AudioContext` на первом жесте для `'interrupted'`/`'closed'`/зависшего `'running'` контекста (кулдаун `600ms`, из кешированных `rawBytes`), экран загрузки завершается кнопкой «Играть» (`#loader-play-btn` → `audio.unlockFromGesture()` синхронно внутри `click`: праймер, `resume()` и старт BGM), разблокировка только по доверенным активациям iOS `touchend`/`click`/`keydown` (без `pointerdown`/`touchstart`/`pointerup`), праймер `primeAudioHardware` на каждом жесте даже при `running` (включая режим «только SFX» и `blur` без `focus`), `250ms` окно доигрывания SFX после `resume()`, сброс неудачных decode-промисов и пропуск `Range`-запросов в `sw.js`.
+- **Пауза и звук.** После старта `blur`, `pagehide`, `freeze` и скрытие документа приостанавливают аудио с сохранением позиции, останавливают игровые таймеры, анимации поля и циклы canvas. Нативный `<dialog>` блокирует интерфейс, сохраняя открытое окно под ним. Возврат фокуса оставляет паузу. Только кнопка «Продолжить» синхронно вызывает `audio.resumeFromBackground({ fromGesture: true })` и возвращает таймерам остаток времени. До «Играть» при возврате достаточно `audio.clearBackgroundState()`.
+- При инициализации вызывается `audio.prepareUnlock()`, чтобы любой жест во время экрана загрузки заранее разблокировал `AudioContext`, не запуская музыку до нажатия «Играть». Флаг `bgmRequested` отделяет запрос музыки от ранней разблокировки (сбрасывается при явном мьюте, сохраняется при уходе в фон и позволяет `ensureAudio()` дозапустить BGM, если контекст создаётся уже `'running'`), а при переходе `<audio>` fallback → Web Audio сохраняется `bgmAudioEl.currentTime`. Восстановление работает одинаково на всех устройствах и браузерах (без UA-проверок): feature-detection `navigator.audioSession.type = 'playback'`, универсальный 1-сэмпловый праймер `primeAudioHardware`, отложенный `150ms` цикл `suspend() → resume()` (если часы `currentTime` не пошли сами, под флагом `isPerformingPipelineKick`), `260ms` watchdog по `currentTime` и синхронное пересоздание `AudioContext` на первом жесте для `'interrupted'`/`'closed'`/зависшего `'running'` контекста (кулдаун `600ms`, из кешированных `rawBytes`), экран загрузки завершается кнопкой «Играть» (`#loader-play-btn` → `audio.unlockFromGesture()` синхронно внутри `click`: праймер, `resume()` и старт BGM), разблокировка только по доверенным активациям iOS `touchend`/`click`/`keydown` (без `pointerdown`/`touchstart`/`pointerup`), праймер `primeAudioHardware` на каждом жесте даже при `running` (включая режим «только SFX» и `blur` без `focus`), `250ms` окно доигрывания SFX после `resume()`, сброс неудачных decode-промисов и пропуск `Range`-запросов в `sw.js`.
 
 ## Управление, Haptics и стек `Escape`
 
 - Drag-and-drop (мышь + тач с подъёмом до `76px` в пределах свободного места под полем, захватом **за всю площадь `.tray-slot`**, отложенной активацией drag после порога сдвига `6px` мышь / `8px` тач с мягким `.pressing`, магнитной доводкой `<= 0.65` клетки к ближайшей из 4 соседних позиций и `setPointerCapture` + проверкой `e.buttons === 0` против зависания при отпускании за пределами окна в Firefox) и click-to-place (с плавным `syncTraySelection()` без пересборки DOM и `invalid` SFX/вибрацией при нажатии на недоступную клетку).
-- Блокировка `contextmenu` на `.board-frame` и `#tray`, защита от двойной отправки `submitPlayerName()` / `#play-again-btn` и очистка `trayRefillHapticTimer` в `resetGame()`.
+- Блокировка `contextmenu` на `.board-frame` и `#tray`, защита от двойной отправки `submitPlayerName()` / `#play-again-btn` и очистка всех отложенных действий партии через `gameTimers.clear()` в `resetGame()`.
 - `findTapPlacement` в `src/core/rules.ts` выбирает ближайшую допустимую позицию, покрывающую клетку касания. Предпросмотр и клик используют одинаковый расчёт.
 - `pointercancel` и движение мыши без нажатой кнопки отменяют перетаскивание. При обычном `pointerup` позиция уточняется по координатам отпускания.
 - `showModal` показывает одно окно и блокирует фон через `inert`. На заставке основная часть игры также недоступна с клавиатуры.

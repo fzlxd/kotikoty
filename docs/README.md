@@ -1,4 +1,4 @@
-# kotikoty — документация (`v1.5.1`)
+# kotikoty — документация (`v1.6.0`)
 
 Пазл-игра в стиле Block Blast (поле `8×8`) с пастельными 3D-котиками, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, выровненным звуком, автоматическими бесшовными обновлениями, онбордингом игрока с выбором котика, фильтром матов (RU/EN) и общей онлайн-таблицей лидеров (Топ-10) только для настоящих игроков.
 
@@ -9,7 +9,7 @@ kotikoty/
 ├── index.html                  # Точка входа с PWA/Apple мета-тегами и разметкой
 ├── AGENTS.md                   # Инструкции и 3-уровневые правила для ИИ-агентов (AAIF)
 ├── .github/workflows/ci.yml    # CI-проверка (typecheck, test:ci, build, hygiene & ESM guard)
-├── package.json                # Единый источник версии (1.5.1), скрипты и зависимости
+├── package.json                # Единый источник версии (1.6.0), скрипты и зависимости
 ├── tsconfig.json               # Строгий TypeScript 7-конфиг (включает src, api, tests)
 ├── vite.config.ts              # Vite 8 (base: './', __APP_VERSION__, генерация version.json & sw.js)
 ├── capacitor.config.ts         # Конфиг Capacitor 9 для iOS (SPM) и Android
@@ -34,6 +34,7 @@ kotikoty/
 │   │   ├── rules.ts            # Правила игры, очки, группировка очисток, баннеры
 │   │   ├── balance.ts          # Адаптивный генератор троек и проверка проходимости
 │   │   ├── integrity.ts        # Подписанный конверт localStorage и runLedger
+│   │   ├── playerName.ts       # Общая проверка и очистка имени
 │   │   └── profanity.ts        # Общий клиент+сервер фильтр матов (RU/EN/транслит)
 │   ├── platform/               # Граница Web ↔ Native
 │   │   ├── storage.ts          # Санитизация имени, миграция, USER_RESET_EPOCH, настройки
@@ -41,12 +42,13 @@ kotikoty/
 │   │   ├── nativeBridge.ts     # Фасад Capacitor 9 (Haptics Вкл/Выкл, StatusBar, SplashScreen)
 │   │   └── updater.ts          # Автообновление в простое + индикатор во время партии + OtaAdapter
 │   ├── engine/                 # Движок эффектов, аудио и загрузки
+│   │   ├── gameTimers.ts       # Пауза и сброс таймеров партии
 │   │   ├── audio.ts            # Кривая pow(v, 1.5), SFX-шина, автопауза и единое восстановление
 │   │   ├── fx.ts               # Два canvas: искры поля и спрайт мыльных пузыриков 96×96
 │   │   └── preloader.ts        # Взвешенная предзагрузка картинок, звука и шрифтов
 │   ├── ui/renderer.ts          # Безопасный DOM-рендер (textContent), попапы, баннеры, empty state
 │   └── styles/                 # tokens, board, tray, modals, loader, responsive
-├── tests/                      # Vitest-тесты (rules, balance, integrity, profanity, leaderboardApi, storage, updater, audio, haptics)
+├── tests/                      # Vitest-тесты (rules, balance, integrity, profanity, leaderboardApi, storage, updater, audio, gameTimers, haptics)
 └── docs/
     ├── README.md               # Навигация и соглашения проекта
     ├── GAME_DESIGN.md          # Правила, баланс, очки, комбо-баннеры и Game Over

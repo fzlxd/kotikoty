@@ -2,7 +2,7 @@
 
 Проект `kotikoty` построен на `TypeScript 7 + Vite 8 (base: './') + Capacitor 9`, поэтому вся сборка `dist/` напрямую переиспользуется в нативных контейнерах **iOS (WKWebView)** и **Android (WebView)** без переписывания кода игры.
 
-## Что уже подготовлено в v1.5.1
+## Что уже подготовлено в v1.6.0
 - `capacitor.config.ts` (`appId: app.kotikoty.game`, `webDir: dist`, `contentInset: 'never'`, `overlaysWebView: true`, `backgroundColor: '#f2ebff'`).
 - `src/platform/nativeBridge.ts` — единый фасад для `@capacitor/haptics` (тумблер Вкл/Выкл + анти-усталостный троттлинг), `@capacitor/status-bar`, `@capacitor/splash-screen` с безопасным fallback для браузера.
 - `src/platform/updater.ts` — готовый интерфейс `OtaAdapter` (`notifyAppReady`, `checkForUpdate`, `applyPendingUpdate`) и проверка совместимости `minNativeVersion` (браузерный SW автоматически отключается внутри Capacitor).
@@ -50,4 +50,4 @@
   2. Новые веб-бандлы (`dist/`) скачиваются тихо в фоне: в простое/при запуске ставятся автоматически, а во время активной партии ждут завершения — игрок видит точку на шестерёнке и кнопку внутри «Настроек» (плюс авто-применение по «Играть снова» / «Новая игра»).
   3. Сверять `version.json → minNativeVersion` с версией бинарника: JS/CSS/баланс/ассеты обновляются по OTA, а любые изменения нативных Capacitor-плагинов идут через App Store Phased Release и Google Play Staged Rollout.
   4. Соблюдать **Apple App Store Review Guideline 2.5.2** и правила Google Play: OTA меняет только HTML/JS/CSS-слой без изменения основного назначения приложения и без обхода биллинга сторов.
-- **Звук в iOS:** перед выпуском протестировать на физическом iPhone переключатель бесшумного режима (Silent Switch) и возврат из фона (`visibilitychange` / `App.addListener('appStateChange')`).
+- **Звук в iOS:** перед выпуском протестировать на физическом iPhone переключатель бесшумного режима (Silent Switch) и возврат из фона. При переключении приложений и блокировке экрана игра должна оставаться без звука до «Продолжить». Проверить музыку, режим только эффектов и оба выключенных канала.

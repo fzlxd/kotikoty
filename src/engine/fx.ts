@@ -65,7 +65,7 @@ export interface FxManagerOptions {
   boardEl: HTMLElement;
   fxCanvas: HTMLCanvasElement;
   bubbleCanvas: HTMLCanvasElement | null;
-  isSplashBlocking: () => boolean;
+  isInputBlocked: () => boolean;
   isDragging: () => boolean;
 }
 
@@ -74,6 +74,7 @@ export interface FxManager {
   spawnSoapBubbles(x: number, y: number, count: number, opts?: SoapBubbleOpts): void;
   spawnCenterRing(x: number, y: number, maxR?: number): void;
   spawnAllClearCelebration(): void;
+  setPaused(paused: boolean): void;
   clearBoardFx(): void;
   clearTrails(): void;
 }
@@ -82,7 +83,7 @@ export function createFxManager({
   boardEl,
   fxCanvas,
   bubbleCanvas,
-  isSplashBlocking,
+  isInputBlocked,
   isDragging,
 }: FxManagerOptions): FxManager {
   const fxCtx = fxCanvas.getContext('2d')!;
@@ -447,13 +448,24 @@ export function createFxManager({
     ensureBubbleLoop();
   }
 
+  function setPaused(paused: boolean): void {
+    if (paused) {
+      if (particleRafId !== null) cancelAnimationFrame(particleRafId);
+      if (bubbleRafId !== null) cancelAnimationFrame(bubbleRafId);
+      particleRafId = null;
+      bubbleRafId = null;
+    } else {
+      if (particles.length) ensureParticleLoop();
+      if (bubbles.length || centerRings.length) ensureBubbleLoop();
+    }
+  }
+
   function clearBoardFx(): void {
+    setPaused(true);
     particles = [];
     centerRings = [];
-    if (particleRafId !== null) {
-      cancelAnimationFrame(particleRafId);
-      particleRafId = null;
-    }
+    bubbles = [];
+    bubbleCtx?.clearRect(0, 0, bubbleW, bubbleH);
     fxCtx.clearRect(0, 0, boardW, boardH);
   }
 
@@ -463,7 +475,7 @@ export function createFxManager({
 
   // Global passive tap bursts and interpolated pointer/drag soap-bubble trail
   window.addEventListener('pointerdown', (e: PointerEvent) => {
-    if (isSplashBlocking()) return;
+    if (isInputBlocked()) return;
     if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
     const burstCount = 5 + Math.floor(Math.random() * 3);
     spawnSoapBubbles(e.clientX, e.clientY, burstCount, {
@@ -480,7 +492,7 @@ export function createFxManager({
   }, { passive: true });
 
   window.addEventListener('pointermove', (e: PointerEvent) => {
-    if (isSplashBlocking()) return;
+    if (isInputBlocked()) return;
     if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
     const prev = pointerTrails.get(e.pointerId);
     if (!prev) {
@@ -554,6 +566,7 @@ export function createFxManager({
     spawnSoapBubbles,
     spawnCenterRing,
     spawnAllClearCelebration,
+    setPaused,
     clearBoardFx,
     clearTrails,
   };

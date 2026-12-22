@@ -674,11 +674,12 @@
 
 .callout-tier-mega .callout-pts {
   font-size: 36px;
-  background: linear-gradient(120deg, #7444f0, #3aa5f8, #ea76b8);
+  background: linear-gradient(120deg, #5a2ccc, #2866c8, #bc377f);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
+  text-shadow: none;
   filter: drop-shadow(0 2px 6px rgba(255, 255, 255, 0.95));
 }
 
@@ -686,7 +687,7 @@
   padding: 3px 12px;
   border-radius: 999px;
   font-size: 13.5px;
-  background: linear-gradient(120deg, #885df7, #4bb2fa, #f287c0);
+  background: linear-gradient(120deg, #7442d6, #346ac8, #ba4688);
   color: #ffffff;
   text-shadow: 0 1px 4px rgba(56, 36, 120, 0.34);
   box-shadow: 0 8px 22px rgba(126, 86, 238, 0.42);
@@ -741,6 +742,7 @@
     transparent 65%
   );
   transform: translate3d(-120%, 0, 0) skewX(-14deg);
+  z-index: -1;
   animation: bannerSheen 900ms cubic-bezier(0.25, 0.1, 0.25, 1) 120ms forwards;
   pointer-events: none;
 }
@@ -787,7 +789,7 @@
 }
 
 .banner-tier-3 {
-  background: linear-gradient(145deg, rgba(255, 248, 242, 0.92), rgba(255, 236, 246, 0.92));
+  background: linear-gradient(145deg, #fff8f2, #ffecf6);
   border-color: rgba(255, 206, 178, 0.96);
   box-shadow: 0 16px 40px rgba(235, 134, 96, 0.3), inset 0 2px 0 #ffffff;
 }
@@ -807,7 +809,7 @@
 }
 
 .banner-tier-mega {
-  background: linear-gradient(135deg, rgba(248, 240, 255, 0.95), rgba(226, 246, 255, 0.95), rgba(255, 236, 248, 0.95));
+  background: linear-gradient(135deg, #f8f0ff, #e2f6ff, #ffecf8);
   border-color: rgba(255, 255, 255, 1);
   box-shadow:
     0 18px 46px rgba(132, 92, 246, 0.38),
@@ -822,7 +824,7 @@
 
 .banner-tier-mega .top-banner-title {
   font-size: clamp(24px, 6.4vw, 34px);
-  background: linear-gradient(120deg, #7444f0 0%, #2f9cf2 48%, #e85ca9 100%);
+  background: linear-gradient(120deg, #6439d5 0%, #246dcc 48%, #c23888 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -831,7 +833,7 @@
 }
 
 .banner-tier-record {
-  background: linear-gradient(135deg, rgba(255, 250, 232, 0.95), rgba(255, 238, 196, 0.95));
+  background: linear-gradient(135deg, #fffae8, #ffeec4);
   border-color: rgba(255, 218, 122, 0.98);
   box-shadow:
     0 16px 40px rgba(235, 174, 58, 0.36),
@@ -844,7 +846,7 @@
 }
 
 .banner-tier-record .top-banner-title {
-  background: linear-gradient(120deg, #cf7a00 0%, #f0a426 52%, #b85d00 100%);
+  background: linear-gradient(120deg, #a85a00 0%, #bf6d04 52%, #9d4800 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

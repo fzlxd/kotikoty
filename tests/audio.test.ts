@@ -207,6 +207,41 @@ describe('background audio lifecycle', () => {
     };
   }
 
+  it('waits for Continue even after other gestures, then resumes once at the saved offset', async () => {
+    const { contexts, bgmEl, dispatchWindowEvent } = setupAudioEnv(false, {
+      decodeImpl: async () => makeAudioBuffer(10),
+    });
+    let paused = false;
+    const audio = createAudioManager({
+      getMusicVolume: () => 1,
+      getSfxVolume: () => 1,
+      isResumeRequired: () => paused,
+      bgmAudioEl: bgmEl,
+    });
+    audio.setBgmRawBytes(new ArrayBuffer(4));
+    audio.unlockFromGesture();
+    await flush();
+    const ctx = contexts[0];
+    ctx.currentTime = 3.25;
+    audio.suspendForBackground();
+    paused = true;
+    for (const event of ['touchend', 'click', 'keydown']) dispatchWindowEvent(event);
+    expect(audio.ensureAudio()).toBeNull();
+    audio.sfx.uiClick();
+    audio.tryStartBgm();
+    await flush();
+    expect(ctx.state).toBe('suspended');
+    expect(ctx.resume).not.toHaveBeenCalled();
+    paused = false;
+    audio.resumeFromBackground({ fromGesture: true });
+    await flush();
+    expect(ctx.state).toBe('running');
+    expect(ctx.resume).toHaveBeenCalledTimes(1);
+    const tracks = ctx.bufferSources.filter((source) => source.loop);
+    expect(tracks).toHaveLength(2);
+    expect(tracks[1].start).toHaveBeenCalledWith(0, 3.25);
+  });
+
   it('pauses BGM, suspends AudioContext, and blocks playback while backgrounded', async () => {
     const { bgmEl, contexts, play, pause } = setupAudioEnv(false);
     const audio = createAudioManager({

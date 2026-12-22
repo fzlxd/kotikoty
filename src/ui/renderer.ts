@@ -184,7 +184,7 @@ export function showCenterCallout(
   }
 
   calloutsLayerEl.appendChild(el);
-  window.setTimeout(() => el.remove(), 1100);
+  el.addEventListener('animationend', () => el.remove(), { once: true });
 }
 
 export function showTopBanner(bannerLayerEl: HTMLElement | null, { kicker, title, tier = '2' }: CelebrationBanner): void {
@@ -208,9 +208,9 @@ export function showTopBanner(bannerLayerEl: HTMLElement | null, { kicker, title
   card.appendChild(titleEl);
 
   bannerLayerEl.appendChild(card);
-  window.setTimeout(() => {
-    if (card.parentElement === bannerLayerEl) card.remove();
-  }, 1520);
+  card.addEventListener('animationend', (event) => {
+    if (event.animationName === 'bannerPop') card.remove();
+  });
 }
 
 export function createScoreAnimator(scoreEl: HTMLElement, bestEl: HTMLElement): ScoreAnimator {

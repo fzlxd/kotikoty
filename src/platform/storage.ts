@@ -6,7 +6,6 @@ import {
   DEFAULT_SFX_VOL,
   MAX_PLAUSIBLE_COMBO,
   MAX_PLAUSIBLE_SCORE,
-  MAX_PLAYER_NAME_LENGTH,
   STORAGE_KEYS,
   USER_RESET_EPOCH,
 } from '../core/constants';
@@ -16,7 +15,10 @@ import {
   unwrapSignedPayload,
   wrapSignedPayload,
 } from '../core/integrity';
+import { sanitizePlayerName } from '../core/playerName';
 import { containsProfanity } from '../core/profanity';
+
+export { sanitizePlayerName };
 
 export function clamp01(val: number): number {
   return Math.max(0, Math.min(1, Number.isFinite(val) ? val : 0));
@@ -80,34 +82,6 @@ function readStorageBool(key: string, fallback: boolean): boolean {
   const val = readStorageString(key, '');
   if (val === '') return fallback;
   return val === 'true';
-}
-
-function splitGraphemes(text: string): string[] {
-  const IntlWithSegmenter = Intl as typeof Intl & {
-    Segmenter?: new (locales?: string, options?: { granularity: 'grapheme' }) => {
-      segment(input: string): Iterable<{ segment: string }>;
-    };
-  };
-  if (typeof IntlWithSegmenter.Segmenter === 'function') {
-    const seg = new IntlWithSegmenter.Segmenter('ru', { granularity: 'grapheme' });
-    return Array.from(seg.segment(text), (part) => part.segment);
-  }
-  return Array.from(text);
-}
-
-// Strips control chars, bidi/invisible spoofing chars (preserving ZWJ \u200d for emojis),
-// lone UTF-16 surrogates, Zalgo combining floods, and HTML/markup characters; caps by grapheme clusters
-export function sanitizePlayerName(raw: unknown): string {
-  const cleaned = String(raw || '')
-    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
-    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
-    .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
-    .replace(/[\u200b\u200c\u200e\u200f\u2060-\u2065\ufeff]/g, '')
-    .replace(/\p{Mn}{2,}/gu, '')
-    .replace(/[<>"'`]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return splitGraphemes(cleaned).slice(0, MAX_PLAYER_NAME_LENGTH).join('').trim();
 }
 
 function isValidAvatarIndex(val: unknown): val is number {

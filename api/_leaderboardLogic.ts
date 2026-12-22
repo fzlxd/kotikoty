@@ -1,11 +1,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { sanitizePlayerName as sanitizeLeaderboardName } from '../src/core/playerName.js';
 import { containsProfanity } from '../src/core/profanity.js';
+
+export { sanitizeLeaderboardName };
 
 export const TOP_LIMIT = 10;
 export const MAX_PLAUSIBLE_SCORE = 500_000;
 export const MAX_PLAUSIBLE_COMBO = 200;
 const MAX_AVATAR_INDEX = 4;
-export const MAX_PLAYER_NAME_LENGTH = 18;
 
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PLAYER_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
@@ -40,32 +42,6 @@ export interface LeaderboardSubmitInput {
 export type SubmitValidationResult =
   | { ok: true; value: LeaderboardSubmitInput }
   | { ok: false; error: string };
-
-function splitGraphemes(text: string): string[] {
-  const IntlWithSegmenter = Intl as typeof Intl & {
-    Segmenter?: new (locales?: string, options?: { granularity: 'grapheme' }) => {
-      segment(input: string): Iterable<{ segment: string }>;
-    };
-  };
-  if (typeof IntlWithSegmenter.Segmenter === 'function') {
-    const seg = new IntlWithSegmenter.Segmenter('ru', { granularity: 'grapheme' });
-    return Array.from(seg.segment(text), (part) => part.segment);
-  }
-  return Array.from(text);
-}
-
-export function sanitizeLeaderboardName(raw: unknown): string {
-  const cleaned = String(raw ?? '')
-    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
-    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
-    .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
-    .replace(/[\u200b\u200c\u200e\u200f\u2060-\u2065\ufeff]/g, '')
-    .replace(/\p{Mn}{2,}/gu, '')
-    .replace(/[<>"'`]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return splitGraphemes(cleaned).slice(0, MAX_PLAYER_NAME_LENGTH).join('').trim();
-}
 
 export function isValidPlayerId(val: unknown): val is string {
   return typeof val === 'string' && UUID_V4_RE.test(val);

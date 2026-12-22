@@ -839,3 +839,38 @@
   text-align: center;
   margin-top: -4px;
 }
+
+/* Only the paused scene is blurred. The native dialog keeps the rest inert. */
+body.is-paused > :is(.app-shell, .modal-backdrop, .loader-screen, #bubble-canvas) {
+  filter: blur(5px);
+}
+
+body.is-paused :is(.app-shell, .modal-backdrop, .bg-orbs) *,
+body.is-paused .top-banner::after {
+  animation-play-state: paused;
+}
+
+#pause-dialog {
+  width: min(80vw, 280px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  touch-action: none;
+}
+
+#pause-dialog::backdrop {
+  background: rgba(53, 44, 97, 0.38);
+}
+
+#resume-btn {
+  padding: 16px 20px;
+  font-size: 20px;
+  background: linear-gradient(180deg, #8261eb, #4966d6);
+}
+
+#resume-btn:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 6px;
+}

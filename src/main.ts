@@ -55,6 +55,7 @@ import { Capacitor } from '@capacitor/core';
 import { createNativeBridge } from './platform/nativeBridge';
 import { createAppUpdater } from './platform/updater';
 import { createAudioManager } from './engine/audio';
+import { GameTimers } from './engine/gameTimers';
 import { createFxManager } from './engine/fx';
 import { runSplashPreloader } from './engine/preloader';
 import {
@@ -84,6 +85,8 @@ interface DragState {
 }
 
 // DOM References
+const pauseDialog = document.querySelector<HTMLDialogElement>('#pause-dialog')!;
+const resumeBtn = document.getElementById('resume-btn')!;
 const appShell = document.querySelector<HTMLElement>('.app-shell')!;
 const boardFrameEl = document.querySelector<HTMLElement>('.board-frame');
 const boardEl = document.getElementById('board')!;
@@ -190,10 +193,10 @@ if (nameModalCatEl) nameModalCatEl.replaceChildren(createCatTileElement(3, { ext
 let hapticsEnabled = loadHapticsEnabled();
 
 const nativeBridge = createNativeBridge({
-  getHapticsEnabled: () => hapticsEnabled,
+  getHapticsEnabled: () => hapticsEnabled && !document.hidden && !pauseDialog.open,
 });
 const canAutoApplyUpdate = (): boolean => {
-  if (dragState || isAnimating || isGameOver) return false;
+  if (pauseDialog.open || dragState || isAnimating || isGameOver) return false;
   if (score !== 0) return false;
   if (nameModal && !nameModal.classList.contains('hidden')) return false;
   return !grid.some((row) => row.some((cell) => cell !== null));
@@ -227,6 +230,7 @@ const audio = createAudioManager({
   getMusicVolume: () => musicVolume,
   getSfxVolume: () => sfxVolume,
   bgmAudioEl: bgmAudio,
+  isResumeRequired: () => pauseDialog.open,
 });
 
 let dragState: DragState | null = null;
@@ -241,7 +245,7 @@ const fx = createFxManager({
   boardEl,
   fxCanvas,
   bubbleCanvas,
-  isSplashBlocking,
+  isInputBlocked: () => isSplashBlocking() || pauseDialog.open || appShell.inert,
   isDragging: () => Boolean(dragState && dragState.moved),
 });
 
@@ -294,10 +298,7 @@ let previewClearCells: GridCoord[] = [];
 let lastPreviewKey = '';
 let lastPreviewHadClears = false;
 let cachedBoardMetrics: BoardMetrics | null = null;
-let clearTimer: number | null = null;
-let clearSubTimers: number[] = [];
-let gameOverTimer: number | null = null;
-let trayRefillHapticTimer: number | null = null;
+const gameTimers = new GameTimers();
 let nextPieceId = 1;
 let leaderboardReturnTo: ModalReturnTarget = null;
 let nameModalMode: NameModalMode = 'onboard';
@@ -367,6 +368,8 @@ function updateMuteBtnUI(btn: HTMLElement | null, muted: boolean): void {
   if (onIcon) onIcon.classList.toggle('hidden', muted);
   if (offIcon) offIcon.classList.toggle('hidden', !muted);
   btn.setAttribute('aria-pressed', String(muted));
+  const channel = btn === musicMuteBtn ? 'музыку' : 'звуковые эффекты';
+  btn.setAttribute('aria-label', `${muted ? 'Включить' : 'Выключить'} ${channel}`);
 }
 
 function applyMusicVolume(vol: number, persist = true): void {
@@ -625,22 +628,6 @@ function updateHud(instant = false): void {
   });
 }
 
-function scheduleClearSubTimer(fn: () => void, delayMs: number): void {
-  const id = window.setTimeout(() => {
-    const idx = clearSubTimers.indexOf(id);
-    if (idx !== -1) clearSubTimers.splice(idx, 1);
-    fn();
-  }, delayMs);
-  clearSubTimers.push(id);
-}
-
-function clearScheduledSubTimers(): void {
-  while (clearSubTimers.length > 0) {
-    const id = clearSubTimers.pop();
-    if (id !== undefined) window.clearTimeout(id);
-  }
-}
-
 function stripCellClearVars(cell: HTMLElement): void {
   cell.style.removeProperty('--clear-dx');
   cell.style.removeProperty('--clear-dy');
@@ -739,7 +726,7 @@ function commitScoreIncrease({ suppressNewRecordBanner = false }: { suppressNewR
         spread: 42, minR: 5, maxR: 15, speedMin: 35, speedMax: 120, lift: 52, maxLifeMin: 0.75, maxLifeMax: 1.25,
       });
       if (suppressNewRecordBanner) {
-        scheduleClearSubTimer(() => {
+        gameTimers.schedule(() => {
           showTopBanner(bannerLayerEl, TOP_BANNERS.NEW_RECORD);
         }, 1520);
       } else {
@@ -782,6 +769,7 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
   }
 
   tray[slotIndex] = null;
+  traySlotEls[slotIndex].replaceChildren();
   selectedSlot = null;
   runLedger.recordPlace(placedCount);
   audio.sfx.place();
@@ -820,6 +808,7 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
     const clearGroups = computeClearGroups(rows, cols);
     isAnimating = true;
 
+    boardFrameEl?.classList.remove('board-pop', 'board-mega');
     if (linesCleared >= 3 || combo >= 4) {
       triggerElementAnim(boardFrameEl, 'board-mega');
     } else if (linesCleared >= 2 || combo >= 2) {
@@ -856,7 +845,7 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
         cell.classList.add('clearing');
       });
 
-      scheduleClearSubTimer(() => {
+      gameTimers.schedule(() => {
         fx.spawnCenterRing(centerX, centerY, Math.min(metrics.cellW * 1.45, 78));
         fx.spawnSoapBubbles(centerX, centerY, 14 + linesCleared * 4, {
           spread: Math.min(metrics.cellW * 0.55, 28),
@@ -870,7 +859,7 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
         });
       }, 215);
 
-      scheduleClearSubTimer(() => {
+      gameTimers.schedule(() => {
         fx.spawnSoapBubbles(centerX, centerY, 8 + linesCleared * 2, {
           spread: Math.min(metrics.cellW * 0.35, 16),
           minR: 5,
@@ -885,7 +874,7 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
     });
 
     // Points popup appears right at the bubble convergence center synced with the burst
-    scheduleClearSubTimer(() => {
+    gameTimers.schedule(() => {
       showCenterCallout(
         calloutsLayerEl,
         `+${clearBonus + placedCount}`,
@@ -898,8 +887,7 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
 
     audio.sfx.clear(linesCleared, combo);
 
-    clearTimer = window.setTimeout(() => {
-      clearTimer = null;
+    gameTimers.schedule(() => {
       toClear.forEach(({ r, c }) => {
         grid[r][c] = null;
         const cell = cellEls[r][c];
@@ -928,6 +916,7 @@ function placePiece(slotIndex: number, startRow: number, startCol: number): void
           maxLifeMin: 0.9,
           maxLifeMax: 1.5,
         });
+        calloutsLayerEl.replaceChildren();
         showCenterCallout(calloutsLayerEl, `+${ALL_CLEAR_BONUS}`, 'Всё поле!', 50, 50, 'mega');
         showTopBanner(bannerLayerEl, TOP_BANNERS.ALL_CLEAR);
       }
@@ -950,11 +939,7 @@ function postMoveCheck(): void {
   if (tray.every((p) => p === null)) {
     dealTray();
     audio.sfx.trayRefill();
-    if (trayRefillHapticTimer !== null) window.clearTimeout(trayRefillHapticTimer);
-    trayRefillHapticTimer = window.setTimeout(() => {
-      trayRefillHapticTimer = null;
-      nativeBridge.hapticTrayRefill();
-    }, 65);
+    gameTimers.schedule(() => nativeBridge.hapticTrayRefill(), 65);
   }
   updateHud();
   renderTray();
@@ -985,26 +970,11 @@ function triggerGameOver(): void {
   finalRankLabel.textContent = 'Место';
   if (finalRankEl) finalRankEl.textContent = playerName ? '…' : '—';
   newBestBadge.classList.toggle('hidden', !(beatBestThisRun && stats.totalScore > 0));
-  gameOverTimer = window.setTimeout(() => {
-    gameOverTimer = null;
-    showModal(gameoverModal);
-  }, 260);
+  gameTimers.schedule(() => showModal(gameoverModal), 260);
 }
 
 function resetGame(): void {
-  if (clearTimer !== null) {
-    window.clearTimeout(clearTimer);
-    clearTimer = null;
-  }
-  clearScheduledSubTimers();
-  if (gameOverTimer !== null) {
-    window.clearTimeout(gameOverTimer);
-    gameOverTimer = null;
-  }
-  if (trayRefillHapticTimer !== null) {
-    window.clearTimeout(trayRefillHapticTimer);
-    trayRefillHapticTimer = null;
-  }
+  gameTimers.clear();
   scoreAnimator.cancel();
   clearPreview();
   cancelDrag();
@@ -1243,9 +1213,14 @@ function onGlobalPointerCancel(e: PointerEvent): void {
 
 function onPiecePointerDown(e: PointerEvent, slotIndex: number, pieceEl: HTMLDivElement, captureEl: HTMLElement | null = null): void {
   if (isAnimating || isGameOver || dragState) return;
-  if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+  if (e.button !== 0 || (e.pointerType === 'touch' && !e.isPrimary)) return;
   const piece = tray[slotIndex];
-  if (!piece || !canFitAnywhere(piece.matrix, grid)) return;
+  if (!piece) return;
+  if (!canFitAnywhere(piece.matrix, grid)) {
+    audio.sfx.invalid();
+    nativeBridge.hapticInvalid();
+    return;
+  }
 
   e.preventDefault();
   clearPreview();
@@ -1336,7 +1311,7 @@ function openNameModal({ mode = 'onboard', returnTo = null }: { mode?: NameModal
   }
   showModal(nameModal);
   window.setTimeout(() => {
-    if (playerNameInput && !nameModal.classList.contains('hidden')) {
+    if (!pauseDialog.open && playerNameInput && !nameModal.classList.contains('hidden')) {
       playerNameInput.focus();
       if (isRename) playerNameInput.select();
     }
@@ -1507,55 +1482,44 @@ window.addEventListener('touchcancel', () => {
   }
 });
 
-window.addEventListener('blur', () => {
+function pauseForBackground(): void {
   audio.suspendForBackground();
   cancelDrag();
   clearPreview();
   fx.clearTrails();
-});
+  if (!splashReady || pauseDialog.open) return;
+  gameTimers.pause();
+  fx.setPaused(true);
+  scoreAnimator.sync(score, bestScore, true);
+  document.body.classList.add('is-paused');
+  pauseDialog.showModal();
+}
 
-window.addEventListener('focus', () => {
-  if (!document.hidden) {
-    if (splashReady) audio.resumeFromBackground();
-    else audio.clearBackgroundState();
-  }
-});
+function onForeground(): void {
+  if (document.hidden) return;
+  if (!splashReady) audio.clearBackgroundState();
+  if (pauseDialog.open) resumeBtn.focus({ preventScroll: true });
+}
 
+window.addEventListener('blur', pauseForBackground);
+window.addEventListener('pagehide', pauseForBackground);
+document.addEventListener('freeze', pauseForBackground);
+window.addEventListener('focus', onForeground);
+window.addEventListener('pageshow', onForeground);
+document.addEventListener('resume', onForeground);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    audio.suspendForBackground();
-    cancelDrag();
-    clearPreview();
-    fx.clearTrails();
-  } else if (splashReady) {
-    audio.resumeFromBackground();
-  } else {
-    audio.clearBackgroundState();
-  }
+  if (document.hidden) pauseForBackground();
+  else onForeground();
 });
 
-window.addEventListener('pagehide', () => {
-  audio.suspendForBackground();
-  cancelDrag();
-  clearPreview();
-});
-
-window.addEventListener('pageshow', () => {
-  if (!document.hidden) {
-    if (splashReady) audio.resumeFromBackground();
-    else audio.clearBackgroundState();
-  }
-});
-
-document.addEventListener('freeze', () => {
-  audio.suspendForBackground();
-});
-
-document.addEventListener('resume', () => {
-  if (!document.hidden) {
-    if (splashReady) audio.resumeFromBackground();
-    else audio.clearBackgroundState();
-  }
+pauseDialog.addEventListener('cancel', (event) => event.preventDefault());
+resumeBtn.addEventListener('click', () => {
+  if (!pauseDialog.open || document.hidden) return;
+  pauseDialog.close();
+  document.body.classList.remove('is-paused');
+  audio.resumeFromBackground({ fromGesture: true });
+  fx.setPaused(false);
+  gameTimers.resume();
 });
 
 boardEl.addEventListener('pointermove', (e: PointerEvent) => {
@@ -1585,7 +1549,7 @@ boardEl.addEventListener('click', (e: MouseEvent) => {
 });
 
 document.addEventListener('keydown', (e: KeyboardEvent) => {
-  if (e.key !== 'Escape') return;
+  if (pauseDialog.open || e.key !== 'Escape') return;
   if (nameModal && !nameModal.classList.contains('hidden')) {
     if (nameModalMode === 'rename') closeNameModal();
     return;

@@ -30,6 +30,7 @@ export function sliderToGain(vol: number): number {
 }
 
 export interface AudioManagerOptions {
+  isResumeRequired?: () => boolean;
   getMusicVolume: () => number;
   getSfxVolume: () => number;
   bgmAudioEl: HTMLAudioElement | null;
@@ -56,7 +57,7 @@ export interface AudioManager {
   tryStartBgm(): void;
   pauseBgm(): void;
   suspendForBackground(): void;
-  resumeFromBackground(): void;
+  resumeFromBackground(options?: { fromGesture: boolean }): void;
   syncMusicVolume(vol: number): void;
   syncSfxVolume(vol: number): void;
   setBgmRawBytes(buf: ArrayBuffer): void;
@@ -64,7 +65,7 @@ export interface AudioManager {
   sfx: AudioSfx;
 }
 
-export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }: AudioManagerOptions): AudioManager {
+export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl, isResumeRequired }: AudioManagerOptions): AudioManager {
   let audioCtx: AudioContext | null = null;
   let audioCtxStateListener: (() => void) | null = null;
   let bgmRawBytes: ArrayBuffer | null = null;
@@ -72,6 +73,8 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   let bgmBuffer: AudioBuffer | null = null;
   let bgmBufferPromise: Promise<AudioBuffer | null> | null = null;
   let bgmSource: AudioBufferSourceNode | null = null;
+  let mixBus: GainNode | null = null;
+  let fallbackPlace: HTMLAudioElement | null = null;
   let bgmGain: GainNode | null = null;
   let bgmPlayingWebAudio = false;
   let bgmRequested = false;
@@ -95,12 +98,13 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   let placeSfxRawPromise: Promise<ArrayBuffer | null> | null = null;
   let placeSfxDecodePromise: Promise<AudioBuffer | null> | null = null;
 
-  function isDocumentHidden(): boolean {
-    return typeof document !== 'undefined' && (Boolean(document.hidden) || document.visibilityState === 'hidden');
+  function isPlaybackBlocked(): boolean {
+    return Boolean(isResumeRequired?.())
+      || (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden'));
   }
 
   function isPageHidden(): boolean {
-    return isBackgrounded || isDocumentHidden();
+    return isBackgrounded || isPlaybackBlocked();
   }
 
   function isCtxRunning(ctx: AudioContext): boolean {
@@ -218,6 +222,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     sfxPreBus = null;
     sfxCompressor = null;
     sfxMasterGain = null;
+    mixBus = null;
     bgmGain = null;
     bgmBuffer = null;
     bgmBufferPromise = null;
@@ -329,6 +334,26 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     return ctx;
   }
 
+  // Protect the combined output from coincident SFX and music peaks. Scale down
+  // before the shaper (its input clamps to ±1), then restore unity below 0.8.
+  function getOutput(ctx: AudioContext): AudioNode {
+    if (mixBus) return mixBus;
+    if (typeof ctx.createWaveShaper !== 'function') return ctx.destination;
+    const curve = new Float32Array(4097);
+    for (let i = 0; i < curve.length; i++) {
+      const sample = 4 * (2 * i / (curve.length - 1) - 1);
+      const peak = Math.abs(sample);
+      curve[i] = peak <= 0.8 ? sample : Math.sign(sample) * (0.8 + 0.19 * Math.tanh((peak - 0.8) / 0.19));
+    }
+    const limiter = ctx.createWaveShaper();
+    limiter.curve = curve;
+    limiter.connect(ctx.destination);
+    mixBus = ctx.createGain();
+    mixBus.gain.value = 0.25;
+    mixBus.connect(limiter);
+    return mixBus;
+  }
+
   function ensureSfxBus(ctx: AudioContext | null): GainNode | null {
     if (!ctx) return null;
     if (!sfxPreBus || !sfxCompressor || !sfxMasterGain) {
@@ -347,7 +372,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
 
       sfxPreBus.connect(sfxCompressor);
       sfxCompressor.connect(sfxMasterGain);
-      sfxMasterGain.connect(ctx.destination);
+      sfxMasterGain.connect(getOutput(ctx));
     }
     return sfxPreBus;
   }
@@ -400,7 +425,9 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     const sfxGain = sliderToGain(getSfxVolume());
     if (sfxGain <= 0) return;
     try {
-      const a = new Audio(ASSET_PATHS.PLACE_SFX);
+      fallbackPlace ??= new Audio(ASSET_PATHS.PLACE_SFX);
+      const a = fallbackPlace;
+      a.currentTime = 0;
       a.volume = sfxGain;
       a.play().catch(() => {});
     } catch {
@@ -435,7 +462,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   }
 
   function ensureAudio(): AudioContext | null {
-    if (isDocumentHidden()) return null;
+    if (isPlaybackBlocked()) return null;
     isBackgrounded = false;
     if (!hasAnyAudioEnabled()) return null;
     const ctx = ensureAudioContext();
@@ -599,7 +626,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     if (!bgmGain) {
       bgmGain = ctx.createGain();
       bgmGain.gain.value = musicGain;
-      bgmGain.connect(ctx.destination);
+      bgmGain.connect(getOutput(ctx));
     } else {
       bgmGain.gain.value = musicGain;
     }
@@ -650,7 +677,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
       void fresh.resume()
         .then(() => {
           if (audioCtx !== fresh) return;
-          if (isDocumentHidden() || isBackgrounded) {
+          if (isPageHidden()) {
             suspendForBackground();
             return;
           }
@@ -662,13 +689,13 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
           }
         })
         .catch(() => {
-          if (!isDocumentHidden() && hasAnyAudioEnabled()) armAudioUnlock();
+          if (!isPlaybackBlocked() && hasAnyAudioEnabled()) armAudioUnlock();
         });
     }
   }
 
   function onAudioUnlockGesture(e: Event): void {
-    if (isDocumentHidden()) return;
+    if (isPlaybackBlocked()) return;
     isBackgrounded = false;
     configureAudioSession();
     if (!hasAnyAudioEnabled()) {
@@ -683,7 +710,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   // Explicit start from a trusted activation (e.g. splash «Играть» button click):
   // marks BGM as requested and unlocks + starts audio synchronously inside the gesture.
   function unlockFromGesture(): void {
-    if (isDocumentHidden()) return;
+    if (isPlaybackBlocked()) return;
     isBackgrounded = false;
     configureAudioSession();
     if (!hasAnyAudioEnabled()) return;
@@ -730,7 +757,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
         void ctx.resume()
           .then(() => {
             if (audioCtx !== ctx) return;
-            if (isDocumentHidden() || isBackgrounded) {
+            if (isPageHidden()) {
               suspendForBackground();
               return;
             }
@@ -746,7 +773,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
             }
           })
           .catch(() => {
-            if (isDocumentHidden() || isBackgrounded) return;
+            if (isPageHidden()) return;
             recreateAudioContext(shouldStartBgm);
           });
       }
@@ -774,7 +801,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
   }
 
   function armAudioUnlock(): void {
-    if (audioUnlockArmed || isDocumentHidden()) return;
+    if (audioUnlockArmed || isPlaybackBlocked()) return;
     audioUnlockArmed = true;
     UNLOCK_EVENTS.forEach((evt) => {
       window.addEventListener(evt, onAudioUnlockGesture, { capture: true, passive: true });
@@ -786,7 +813,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     if (musicGain <= 0) return;
     bgmRequested = true;
     if (isPageHidden()) {
-      if (!isDocumentHidden() && hasAnyAudioEnabled()) {
+      if (!isPlaybackBlocked() && hasAnyAudioEnabled()) {
         armAudioUnlock();
       }
       return;
@@ -837,13 +864,13 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     stopWebAudioBgm();
     if (bgmAudioEl) bgmAudioEl.pause();
     if (getMusicVolume() <= 0) bgmRequested = false;
-    if (isDocumentHidden() || !hasAnyAudioEnabled()) {
+    if (isPlaybackBlocked() || !hasAnyAudioEnabled()) {
       disarmAudioUnlock();
     }
   }
 
   function prepareUnlock(): void {
-    if (!isDocumentHidden() && hasAnyAudioEnabled()) {
+    if (!isPlaybackBlocked() && hasAnyAudioEnabled()) {
       armAudioUnlock();
     }
   }
@@ -852,7 +879,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     clearRecoveryTimers();
     isPerformingPipelineKick = false;
     isBackgrounded = false;
-    if (!isDocumentHidden() && hasAnyAudioEnabled()) {
+    if (!isPlaybackBlocked() && hasAnyAudioEnabled()) {
       armAudioUnlock();
     }
   }
@@ -862,23 +889,24 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     isPerformingPipelineKick = false;
     recoveryStartClock = currentCtxClock(audioCtx);
     isBackgrounded = true;
+    fallbackPlace?.pause();
     needsHardwareRecovery = true;
     pauseBgm();
     if (audioCtx && isCtxRunning(audioCtx) && typeof audioCtx.suspend === 'function') {
       try { void audioCtx.suspend().catch(() => {}); } catch { /* ignore */ }
     }
-    if (!isDocumentHidden() && hasAnyAudioEnabled()) {
+    if (!isPlaybackBlocked() && hasAnyAudioEnabled()) {
       armAudioUnlock();
     } else {
       disarmAudioUnlock();
     }
   }
 
-  function resumeFromBackground(): void {
+  function resumeFromBackground({ fromGesture = false } = {}): void {
     clearRecoveryTimers();
     isPerformingPipelineKick = false;
     isBackgrounded = false;
-    if (isDocumentHidden() || !hasAnyAudioEnabled()) return;
+    if (isPlaybackBlocked() || !hasAnyAudioEnabled()) return;
     if (audioCtx && audioCtx.state === 'closed') {
       resetAudioContext(false);
     }
@@ -886,7 +914,9 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
     if (needsHardwareRecovery || (audioCtx && !isCtxRunning(audioCtx))) {
       armAudioUnlock();
     }
-    if (audioCtx && needsCtxResume(audioCtx) && typeof audioCtx.resume === 'function') {
+    if (fromGesture) {
+      unlockFromGesture();
+    } else if (audioCtx && needsCtxResume(audioCtx) && typeof audioCtx.resume === 'function') {
       const ctx = audioCtx;
       void ctx.resume()
         .then(() => {
@@ -959,6 +989,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl }:
 
   function syncSfxVolume(vol: number): void {
     if (sfxMasterGain) sfxMasterGain.gain.value = sliderToGain(vol);
+    if (fallbackPlace) fallbackPlace.volume = sliderToGain(vol);
   }
 
   const sfx: AudioSfx = {

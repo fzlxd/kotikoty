@@ -4,7 +4,6 @@ export const GRID_SIZE = 8;
 export const ALL_CLEAR_BONUS = 360;
 export const COMBO_GRACE_MOVES = 3;
 export const MAX_BUBBLES = 150;
-export const MAX_PLAYER_NAME_LENGTH = 18;
 export const MAX_PLAUSIBLE_SCORE = 500000;
 export const MAX_PLAUSIBLE_COMBO = 200;
 

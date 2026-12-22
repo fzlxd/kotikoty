@@ -13,6 +13,15 @@ const VALID_ID = '550e8400-e29b-41d4-a716-446655440000';
 const VALID_TOKEN = 'a'.repeat(48);
 
 describe('global leaderboard server validation logic', () => {
+  it('rejects invisible names while preserving joined emoji', () => {
+    const entry = { playerId: VALID_ID, playerToken: VALID_TOKEN, score: 1, maxCombo: 0, avatar: 0 };
+    for (const name of ['\u200d', '\u2800', '\u3164', '\ufe0f', '\u0301']) {
+      expect(validateSubmitBody({ ...entry, name }).ok).toBe(false);
+    }
+    const name = '🐈‍⬛';
+    expect(validateSubmitBody({ ...entry, name })).toMatchObject({ ok: true, value: { name } });
+  });
+
   it('validates UUID v4 player IDs and secret ownership tokens', () => {
     expect(isValidPlayerId(VALID_ID)).toBe(true);
     expect(isValidPlayerId('not-a-uuid')).toBe(false);

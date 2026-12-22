@@ -2,11 +2,12 @@
 
 Уютный пазл `8×8` в стиле Block Blast с пастельными 3D-котиками, комбо-баннерами, прозрачными мыльными пузыриками, выровненным звуком, общей онлайн-таблицей лидеров (Топ-10) и фильтром матов (RU/EN).
 
-- **Версия:** `v1.5.1` (единый стандарт [SemVer](docs/VERSIONING.md))
+- **Версия:** `v1.6.0` (единый стандарт [SemVer](docs/VERSIONING.md))
 - **Живая версия:** [https://kotikoty.vercel.app](https://kotikoty.vercel.app)
 - **Релизы:** [GitHub Releases](https://github.com/fzlxd/kotikoty/releases)
 
 ## Возможности
+- **Автопауза.** Когда игра теряет фокус, поле размывается. Нажми «Продолжить», чтобы вернуться к партии и возобновить звук с прежними настройками. При перезагрузке страницы текущая партия сбрасывается.
 - **Общая онлайн-таблица лидеров (Топ-10):** единый рейтинг для всех устройств через Vercel Functions (`/api/leaderboard`) и **Upstash Redis** (`fra1`), с уникальным ID/токеном владельца, показом вашего места ниже `•••`, если вы `#11+`, и мягким офлайн-fallback на локальный рейтинг.
 - **Фильтр матов и непотребств (RU/EN + транслит):** единый модуль `src/core/profanity.ts` проверяет имена и на клиенте, и на сервере (ловит пробелы/точки, повторы букв, leetspeak и подмену похожих букв, сохраняя обычные слова и клички котиков).
 - **Единый 3D-мультяшный игровой стиль:** название `kotikoty` по центру сверху, выпуклые кнопки с игровыми SVG-иконками (кубок, шестерёнка, обновление, корона, кубик), плавные 3D-тени и отсутствие лишних промежутков и плоского «сайтового» текста.
@@ -16,7 +17,7 @@
 - Большие верхние баннеры (`Круто!`, `Мурр-классно!`, `Мяутильно!`, `Пушисто круто!`, `Мяувосхитительно!`, `Котолегенда!`, `Идеальная очистка!`, `Новый рекорд!`).
 - **Профиль с выбором котика и честный рейтинг:** выбор аватарки из 5 3D-котиков и имени при старте и при редактировании. При смене имени сохраняются рекорд и лучшее комбо. В конце партии при недоступности сервера место подписано «Локально». В игре доступен глобальный Топ-10 без фейковых/тестовых записей (автоматическая очистка старых `seeded` строк и офлайн fallback).
 - **Бесшовные обновления (Web/PWA + основа для Mobile OTA):** `sw.js` кеширует файлы с `{ cache: 'reload' }`; при обновлении сайта или в простое новая версия **устанавливается автоматически**. Если обновление вышло прямо во время активной партии, игра не прерывается — на шестерёнке появляется точка `#settings-update-dot` и кнопка обновления внутри «Настроек» (плюс авто-применение по «Новая игра» / «Играть снова»).
-- **Выровненный звук:** единая перцептивная кривая громкости `pow(v, 1.5)` для музыки и всех SFX (`0% = тишина`, `1% = -60 dB`, `50% = -9.03 dB`, `100% = 0 dB`) + DSP-нормализация `place.wav`, шина с `DynamicsCompressorNode`, автопауза в фоне и единое кроссплатформенное восстановление на всех устройствах и браузерах (`navigator.audioSession = 'playback'` по feature-detection, отложенный `suspend() → resume()`, watchdog по `currentTime` и синхронное пересоздание зависшего/прерванного/закрытого контекста).
+- **Выровненный звук:** единая перцептивная кривая громкости `pow(v, 1.5)` для музыки и всех SFX (`0% = тишина`, `1% = -60 dB`, `50% = -9.03 dB`, `100% = 0 dB`) + DSP-нормализация `place.wav`, шина с `DynamicsCompressorNode` и мягким ограничением пиков общей громкости, автопауза в фоне и единое кроссплатформенное восстановление на всех устройствах и браузерах (`navigator.audioSession = 'playback'` по feature-detection, отложенный `suspend() → resume()`, watchdog по `currentTime` и синхронное пересоздание зависшего/прерванного/закрытого контекста).
 - **Вибрация (переключатель Вкл/Выкл):** компактный 3D-тумблер без ползунка — чёткие паттерны `navigator.vibrate` на Android, `@capacitor/haptics` Taptic Engine в нативных приложениях iOS/Android и встроенный вьюпорт-прокси `<input type="checkbox" switch>` для iOS 17.4–18+ Safari (системная веб-вибрация `navigator.vibrate` на iOS Safari заблокирована на уровне ОС).
 - **Кроссбраузерность, PWA и готовность к App Store / Google Play:** `manifest.webmanifest` с раздельными `any`/`maskable` иконками `192/512`, `apple-touch-icon`, `vh`/`dvh`-фолбеки, `16px` инпут без автозума на iOS, `-webkit-*` и Firefox-префиксы, `safe-area-inset-*`, адаптация под iPhone SE, iPhone 15/16, Pro Max, Android, iPad, landscape и desktop, а также мост **Capacitor 9** (`@capacitor/haptics`, `@capacitor/status-bar`, `@capacitor/splash-screen`).
 - **Безопасность и CI:** строгий `Content-Security-Policy` (`worker-src 'self'`, `manifest-src 'self'`, `upgrade-insecure-requests`), `COOP`/`CORP`, расширенная `Permissions-Policy`, нулевой `innerHTML`, санитизация имён, подписанный конверт `localStorage`, авторитетный `runLedger` и GitHub Actions CI-проверка (`.github/workflows/ci.yml`).
@@ -45,10 +46,10 @@ npm run cap:sync     # сборка + синхронизация с Capacitor (�
 - `src/types/` — общие TypeScript-типы.
 - `src/core/` — чистая игровая логика (`constants`, `rules`, `balance`, `integrity`, `profanity`).
 - `src/platform/` — платформенный слой (`storage`, `nativeBridge`, `updater`, `leaderboardApi`).
-- `src/engine/` — аудио, частицы/мыльные пузырики и загрузчик (`audio`, `fx`, `preloader`).
+- `src/engine/` — аудио, частицы/мыльные пузырики и загрузчик (`audio`, `fx`, `gameTimers`, `preloader`).
 - `src/ui/` — чистый DOM-рендерер (`renderer`).
 - `src/styles/` — модульные стили, токены, анимации и responsive-адаптация под Apple/Android/Desktop.
-- `tests/` — Vitest unit-тесты (`rules`, `balance`, `integrity`, `profanity`, `leaderboardApi`, `storage`, `updater`, `audio`, `haptics`).
+- `tests/` — Vitest unit-тесты (`rules`, `balance`, `integrity`, `profanity`, `leaderboardApi`, `storage`, `updater`, `audio`, `gameTimers`, `haptics`).
 - `.github/workflows/ci.yml` — CI-проверка типов, тестов, сборки, ESM-импортов и гигиены продакшена.
 - `AGENTS.md` — компактный стандарт инструкций для ИИ-агентов (AAIF).
 - `docs/` — подробная документация: [README](docs/README.md), [GAME_DESIGN](docs/GAME_DESIGN.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [SECURITY](docs/SECURITY.md), [VERSIONING](docs/VERSIONING.md), [MOBILE_ROADMAP](docs/MOBILE_ROADMAP.md), [CHANGELOG](docs/CHANGELOG.md).
