@@ -126,11 +126,10 @@ export function runSplashPreloader({
       onProgress(Math.min(100, sum * 100));
     };
 
-    const catTasks = CAT_PALETTES.map(async (cat, idx) => {
-      await Promise.all([preloadImage(cat.src), preloadImage(cat.frame)]);
+    const catTasks = CAT_PALETTES.map((cat, idx) => preloadImage(cat.src).then(() => {
       state.cats[idx] = 1;
       emit();
-    });
+    }));
 
     const placeTask = fetchWithProgress(ASSET_PATHS.PLACE_SFX, (frac) => {
       state.place = frac;

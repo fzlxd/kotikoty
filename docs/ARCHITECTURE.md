@@ -1,4 +1,4 @@
-# Архитектура (`v1.5.0`)
+# Архитектура (`v1.5.1`)
 
 ## Слои модулей (TypeScript 7 + Vite 8)
 
@@ -23,7 +23,6 @@ index.html
         ├── src/engine/
         │     ├── audio.ts           (BGM + place.wav + SFX-шина с компрессором)
         │     ├── fx.ts              (canvas искр + canvas прозрачных пузыриков)
-        │     ├── gardenSky.ts       (пастельный фон на WebGL)
         │     └── preloader.ts       (взвешенная предзагрузка ресурсов)
         └── src/ui/renderer.ts       (безопасный DOM-рендер, попапы, баннеры, empty state, твин счёта)
 ```
@@ -44,19 +43,15 @@ index.html
 2. `board.css` — HUD, поле `8×8`, глянцевый блеск `.cat-shine` / `.cat-glint`, GPU-анимация схождения `.cell.clearing`, попапы `#callouts-layer`, верхние баннеры `#banner-layer` (внутри `.board-stage`, `top: -38px` desktop, `-30px` small phones, `-12px` landscape, без перекрытия `.hud`).
 3. `tray.css` — лоток фигур (раздельные `.tray-spawn` и `.tray-return`), `#drag-layer` и `#bubble-canvas`.
 4. `modals.css` — единый пастельный стиль модалок с безопасными отступами `safe-area-inset-*` и строкой версии `.settings-version`.
-5. `loader.css` — экран загрузки с двумя спящими котятами и безопасными отступами.
+5. `loader.css` — экран загрузки с двумя SVG-котиками и безопасными отступами.
 6. `responsive.css` — брейкпоинты для iPad/планшетов (`>=700×900`), iPhone 15/16/Pro Max (`<=390px`), iPhone SE (`max-height: 680px`), компактного мобильного landscape (`max-height: 520px`).
 
 ## Анимационный конвейер
 
 - Горячие анимации (`tileShineSweep`, `tileGlintTwinkle`, `clearConverge`, `floatCallout`, `bannerPop`, `bannerSheen`, `popIn`, `boardPop`, `boardMega`, `scoreBump`, `dragPickIn`) используют только GPU-свойства `transform` и `opacity`.
-- `.cat-photo` вписан в рамку с помощью `object-fit: contain`. Рамка и рисунок загружаются парой из `CAT_PALETTES`. Эффекты `.cat-shine` и `.cat-glint` работают поверх них.
+- `.cat-shine` имеет `overflow: hidden` и `border-radius: inherit`; `.cat-tile` остаётся `overflow: visible`, сохраняя выступающие ушки котиков.
 - Звезда `.cat-glint` вынесена на `::before` с `clip-path`, а `filter: drop-shadow` применён к родителю, чтобы ореол не срезался.
 - Во время `.cell.clearing` сдвигается только `.cat-tile` с глубиной `--clear-z` — ячейка остаётся пустой и раскрывается от краёв к центру.
-
-## Фон
-
-`gardenSky.ts` использует [адаптацию Vanta Fog](ARTWORK.md) и сдвигает координаты по горизонтали. Размер буфера ограничен 576 пикселями по длинной стороне, частота отрисовки — до 24 кадров в секунду. В скрытой вкладке цикл остановлен. При `prefers-reduced-motion` рисуется неподвижный кадр, при отсутствии WebGL виден градиент CSS.
 
 ## Двойной Canvas FX (`src/engine/fx.ts`)
 

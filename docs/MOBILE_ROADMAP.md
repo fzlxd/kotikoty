@@ -2,11 +2,11 @@
 
 Проект `kotikoty` построен на `TypeScript 7 + Vite 8 (base: './') + Capacitor 9`, поэтому вся сборка `dist/` напрямую переиспользуется в нативных контейнерах **iOS (WKWebView)** и **Android (WebView)** без переписывания кода игры.
 
-## Что уже подготовлено в v1.5.0
-- `capacitor.config.ts` (`appId: app.kotikoty.game`, `webDir: dist`, `contentInset: 'never'`, `overlaysWebView: true`, `backgroundColor: '#ffeadf'`).
+## Что уже подготовлено в v1.5.1
+- `capacitor.config.ts` (`appId: app.kotikoty.game`, `webDir: dist`, `contentInset: 'never'`, `overlaysWebView: true`, `backgroundColor: '#f2ebff'`).
 - `src/platform/nativeBridge.ts` — единый фасад для `@capacitor/haptics` (тумблер Вкл/Выкл + анти-усталостный троттлинг), `@capacitor/status-bar`, `@capacitor/splash-screen` с безопасным fallback для браузера.
 - `src/platform/updater.ts` — готовый интерфейс `OtaAdapter` (`notifyAppReady`, `checkForUpdate`, `applyPendingUpdate`) и проверка совместимости `minNativeVersion` (браузерный SW автоматически отключается внутри Capacitor).
-- `public/icons/` (`garden-icon-192.png`, `garden-icon-512.png`, `garden-apple-touch-icon.png`) и `public/manifest.webmanifest`.
+- `public/icons/` (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) и `public/manifest.webmanifest`.
 - `safe-area-inset-*`, блокировка rubber-band скролла/выделения/touch-callout, адаптация под iPhone SE, iPhone 15/16, iPhone Pro Max, iPad и landscape.
 - Чистая модульная граница: `src/core/` полностью не зависит от DOM и платформы.
 - Единые правила версионирования для Web, App Store (`1.0.0` + `CFBundleVersion`) и Google Play (`1.0.0` + `versionCode`) описаны в [VERSIONING.md](VERSIONING.md).
@@ -25,7 +25,7 @@
    - Укажите Team, Signing & Capabilities и проверьте `Bundle Identifier` (`app.kotikoty.game`).
    - Добавьте файл `PrivacyInfo.xcprivacy` (обязателен для App Store: укажите использование `UserDefaults`/локального хранилища при необходимости и отсутствие трекинга).
    - Настройте ориентацию `Portrait` для iPhone и проверьте `iPad` layout.
-   - Убедитесь, что используются нативные иконки и `LaunchScreen` (`#ffeadf`), чтобы приложение соответствовало **App Store Review Guideline 4.2** (используются нативный splash, haptics, оффлайн-работа и безопасные зоны).
+   - Убедитесь, что используются нативные иконки и `LaunchScreen` (`#f2ebff`), чтобы приложение соответствовало **App Store Review Guideline 4.2** (используются нативный splash, haptics, оффлайн-работа и безопасные зоны).
 4. Архивация и отправка: `Product -> Archive -> Distribute App -> App Store Connect`.
 
 ## Шаги для публикации в Google Play (Android)

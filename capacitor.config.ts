@@ -6,24 +6,24 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   ios: {
     contentInset: 'never',
-    backgroundColor: '#ffeadf',
+    backgroundColor: '#f2ebff',
     preferredContentMode: 'mobile',
     limitsNavigationsToAppBoundDomains: true,
   },
   android: {
-    backgroundColor: '#ffeadf',
+    backgroundColor: '#f2ebff',
     allowMixedContent: false,
   },
   plugins: {
     SplashScreen: {
       launchAutoHide: true,
-      backgroundColor: '#ffeadf',
+      backgroundColor: '#f2ebff',
       showSpinner: false,
     },
     StatusBar: {
       overlaysWebView: true,
       style: 'LIGHT',
-      backgroundColor: '#ffeadf',
+      backgroundColor: '#f2ebff',
     },
   },
 };

@@ -37,11 +37,11 @@ export const ASSET_PATHS = Object.freeze({
 });
 
 export const CAT_PALETTES: readonly CatPalette[] = Object.freeze([
-  { name: 'Коралловый кот', src: './assets/images/cats/rose.webp', frame: './assets/images/garden/rose.png' },
-  { name: 'Медовый кот', src: './assets/images/cats/honey.webp', frame: './assets/images/garden/honey.png' },
-  { name: 'Мятный кот', src: './assets/images/cats/mint.webp', frame: './assets/images/garden/mint.png' },
-  { name: 'Небесный кот', src: './assets/images/cats/sky.webp', frame: './assets/images/garden/sky.png' },
-  { name: 'Сиреневый кот', src: './assets/images/cats/lilac.webp', frame: './assets/images/garden/lilac.png' },
+  { name: 'Серый кот', src: './assets/images/cats/cat-grey.png', particle: ['#D0D5E2', '#9EA4B8', '#F4C668', '#FFFFFF'] },
+  { name: 'Рыжий кот', src: './assets/images/cats/cat-orange.png', particle: ['#FFD3A5', '#F4A25B', '#FFE8C2', '#FFFFFF'] },
+  { name: 'Чёрный кот', src: './assets/images/cats/cat-black.png', particle: ['#8D88A8', '#524D6B', '#C9B8FF', '#F2D06B'] },
+  { name: 'Голубой кот', src: './assets/images/cats/cat-blue.png', particle: ['#C3EAFF', '#76C1F0', '#96E8CF', '#FFFFFF'] },
+  { name: 'Лавандовый кот', src: './assets/images/cats/cat-lavender.png', particle: ['#DFD0FF', '#B494F5', '#C2D8FF', '#FFFFFF'] },
 ]);
 
 export const RANDOM_CAT_NAMES: readonly string[] = Object.freeze([

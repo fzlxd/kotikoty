@@ -1,4 +1,4 @@
-# Безопасность и целостность данных (`v1.5.0`)
+# Безопасность и целостность данных (`v1.5.1`)
 
 ## 1. HTTP-заголовки и CSP (`vercel.json`)
 
@@ -10,7 +10,7 @@
 - В `capacitor.config.ts` для Android отключён mixed content (`allowMixedContent: false`), для iOS ограничена навигация (`limitsNavigationsToAppBoundDomains: true`).
 - В `.gitignore` и `.vercelignore` исключены `.env`, `.env.*`, `AGENTS.md`, `docs/`, `tests/`, `README.md`.
 - Автоматическая проверка CI (`.github/workflows/ci.yml`) контролирует типы, тесты, отсутствие inline-кода, наличие `dist/sw.js` + `dist/version.json` и отсутствие тестовых/seeded констант в продакшене.
-- В `v1.5.0` проверка `npm audit --omit=dev` не выявила уязвимостей. Полный `npm audit` отмечает 5 пакетов в цепочке инструментов `@capacitor/cli` из-за [GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp). Установленный `plist@3.1.1` экспортирует только `parse` и `build`, описанного в уведомлении `parseBinary` в нём нет. Принудительный переход на `plist@5` меняет представление данных с `Buffer` на `Uint8Array`, что несовместимо с чтением XML через `PairRecordData.toString()` в `native-run@2.1.0`. Повторить проверку при обновлении CLI.
+- В `v1.5.1` проверка `npm audit --omit=dev` не выявила уязвимостей. Полный `npm audit` отмечает 5 пакетов в цепочке инструментов `@capacitor/cli` из-за [GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp). Установленный `plist@3.1.1` экспортирует только `parse` и `build`, описанного в уведомлении `parseBinary` в нём нет. Принудительный переход на `plist@5` меняет представление данных с `Buffer` на `Uint8Array`, что несовместимо с чтением XML через `PairRecordData.toString()` в `native-run@2.1.0`. Повторить проверку при обновлении CLI.
 
 ## 2. Защита от XSS
 
