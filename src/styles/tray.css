@@ -6,9 +6,10 @@
   height: clamp(108px, 16.5dvh, 136px);
   padding: 10px;
   border-radius: 24px;
-  background: linear-gradient(180deg, #ffffff 0%, #f1ecff 100%);
-  border: 2px solid #ffffff;
-  box-shadow: 0 5px 0 var(--clay-lip), var(--shadow-soft), inset 0 2px 0 rgba(255, 255, 255, 0.96);
+  background: var(--cream);
+  border: 2px solid var(--edge);
+  box-shadow: var(--panel-shadow);
+
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
@@ -18,9 +19,10 @@
 
 .tray-slot {
   border-radius: 16px;
-  background: linear-gradient(180deg, #f3efff 0%, #e7f0ff 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.92);
-  box-shadow: inset 0 2px 5px rgba(102, 86, 176, 0.11);
+  background: #f7e3da;
+  border: 1.5px solid #e0bfb7;
+  box-shadow: inset 0 3px 0 #edcec6;
+
   display: flex;
   align-items: center;
   justify-content: center;
@@ -32,7 +34,7 @@
 .tray-piece {
   display: grid;
   cursor: grab;
-  padding: 6px;
+  padding: 4px;
   border-radius: 12px;
   touch-action: none;
   overflow: visible;
@@ -82,17 +84,6 @@
   cursor: not-allowed;
 }
 
-.tray-piece .cat-tile {
-  border-radius: 9px;
-}
-
-.tray-piece .cat-photo {
-  left: -8%;
-  top: -11%;
-  width: 116%;
-  height: 116%;
-}
-
 .piece-gap {
   visibility: hidden;
   pointer-events: none;
@@ -127,10 +118,7 @@
 }
 
 .drag-piece .cat-tile {
-  box-shadow:
-    inset 0 3px 5px rgba(255, 255, 255, 0.85),
-    inset 0 -4px 7px var(--cat-shadow),
-    0 12px 22px rgba(74, 58, 148, 0.34);
+  box-shadow: 0 8px 14px #4f2c6240;
   animation: dragPickIn 120ms cubic-bezier(0.22, 1.36, 0.45, 1) both;
 }
 

@@ -1,14 +1,36 @@
+@font-face {
+  font-family: Nunito;
+  src: url('/assets/fonts/nunito-cyrillic.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-display: swap;
+  unicode-range: U+0400-052F;
+}
+
+@font-face {
+  font-family: Nunito;
+  src: url('/assets/fonts/nunito-latin.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-display: swap;
+  unicode-range: U+0000-024F, U+2000-206F;
+}
+
+@font-face {
+  font-family: DynaPuff;
+  src: url('/assets/fonts/dynapuff.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
-  --bg-1: #efe7ff;
-  --bg-2: #e0edff;
-  --bg-3: #c7e6ff;
-  --clay-lip: #cfd4f4;
-  --clay-lip-lav: #bfa9f5;
-  --clay-lip-sky: #88c6f2;
-  --clay-lip-gold: #dfaf58;
-  --ink: #352c61;
-  --ink-muted: #6f679e;
-  --shadow-soft: 0 10px 24px rgba(96, 78, 178, 0.14);
+  --bg-1: #ffe6c8;
+  --bg-2: #f9d5ea;
+  --bg-3: #c4deff;
+  --cream: #fff8e9;
+  --edge: #65465f;
+  --ink: #452c48;
+  --ink-muted: #70526b;
+  --shadow-soft: 0 9px 18px #80496826;
+  --panel-shadow: 0 3px 0 var(--edge), var(--shadow-soft), inset 0 -4px 0 #f1d5bc;
   --board-size: min(88vw, 52vh, 444px);
   --board-gap: 6px;
   --board-pad: 13px;
@@ -74,7 +96,7 @@ body {
   user-select: none;
   -webkit-touch-callout: none;
   touch-action: manipulation;
-  font-family: "SF Pro Rounded", ui-rounded, "Nunito", "Quicksand", "Trebuchet MS", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Nunito", ui-rounded, "Trebuchet MS", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: var(--ink);
   background: linear-gradient(145deg, var(--bg-1) 0%, var(--bg-2) 52%, var(--bg-3) 100%);
 }
@@ -86,56 +108,16 @@ body {
   }
 }
 
-.bg-orbs {
+#garden-sky {
   position: fixed;
   inset: 0;
-  overflow: hidden;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  z-index: 0;
 }
 
-.orb {
-  position: absolute;
-  border-radius: 999px;
-  opacity: 0.72;
-  animation: orbFloat 18s ease-in-out infinite alternate;
-}
-
-.orb-1 {
-  width: 460px;
-  height: 460px;
-  left: -120px;
-  top: -110px;
-  background: radial-gradient(circle, rgba(213, 191, 255, 0.74) 0%, rgba(213, 191, 255, 0.28) 42%, transparent 72%);
-}
-
-.orb-2 {
-  width: 500px;
-  height: 500px;
-  right: -140px;
-  top: 18%;
-  background: radial-gradient(circle, rgba(164, 219, 255, 0.74) 0%, rgba(164, 219, 255, 0.28) 42%, transparent 72%);
-  animation-delay: -6s;
-}
-
-.orb-3 {
-  width: 420px;
-  height: 420px;
-  left: 22%;
-  bottom: -130px;
-  background: radial-gradient(circle, rgba(229, 202, 255, 0.7) 0%, rgba(229, 202, 255, 0.24) 42%, transparent 72%);
-  animation-delay: -12s;
-}
-
-@media (prefers-reduced-motion: reduce), (pointer: coarse) {
-  .orb {
-    animation: none;
-  }
-}
-
-@keyframes orbFloat {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(20px, -16px, 0) scale(1.05); }
+.loader-screen:not(.done) ~ .app-shell {
+  visibility: hidden;
 }
 
 .app-shell {
@@ -157,6 +139,12 @@ body {
   gap: 10px;
   touch-action: none;
   user-select: none;
+}
+
+button:focus-visible,
+input[type="range"]:focus-visible {
+  outline: 3px solid #624478;
+  outline-offset: 3px;
 }
 
 .hidden {

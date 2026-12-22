@@ -11,7 +11,7 @@ export interface ShapeDef {
 export interface CatPalette {
   readonly name: string;
   readonly src: string;
-  readonly particle: readonly string[];
+  readonly frame: string;
 }
 
 export interface TrayPiece {

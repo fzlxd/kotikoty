@@ -1,6 +1,8 @@
-# kotikoty — документация (`v1.4.13`)
+# kotikoty — документация (`v1.5.0`)
 
-Пазл-игра в стиле Block Blast (поле `8×8`) с пастельными 3D-котиками, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, выровненным звуком, автоматическими бесшовными обновлениями, онбордингом игрока с выбором котика, фильтром матов (RU/EN) и общей онлайн-таблицей лидеров (Топ-10) только для настоящих игроков.
+Пазл-игра в стиле Block Blast (поле `8×8`) с разноцветными спящими котятами, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, выровненным звуком, автоматическими бесшовными обновлениями, онбордингом игрока с выбором котика, фильтром матов (RU/EN) и общей онлайн-таблицей лидеров (Топ-10) только для настоящих игроков.
+
+[Происхождение графики, шрифтов и фона](ARTWORK.md)
 
 ## Структура проекта
 
@@ -9,7 +11,7 @@ kotikoty/
 ├── index.html                  # Точка входа с PWA/Apple мета-тегами и разметкой
 ├── AGENTS.md                   # Инструкции и 3-уровневые правила для ИИ-агентов (AAIF)
 ├── .github/workflows/ci.yml    # CI-проверка (typecheck, test:ci, build, hygiene & ESM guard)
-├── package.json                # Единый источник версии (1.4.13), скрипты и зависимости
+├── package.json                # Единый источник версии (1.5.0), скрипты и зависимости
 ├── tsconfig.json               # Строгий TypeScript 7-конфиг (включает src, api, tests)
 ├── vite.config.ts              # Vite 8 (base: './', __APP_VERSION__, генерация version.json & sw.js)
 ├── capacitor.config.ts         # Конфиг Capacitor 9 для iOS (SPM) и Android
@@ -19,12 +21,14 @@ kotikoty/
 │   └── _leaderboardLogic.ts    # Чистая валидация, SHA-256 токены, tie-break (не HTTP-роут)
 ├── public/
 │   ├── manifest.webmanifest    # Манифест PWA (portrait, standalone, раздельные any/maskable)
-│   ├── icons/                  # icon-192.png, icon-512.png, apple-touch-icon.png
+│   ├── icons/                  # garden-icon-192.png, garden-icon-512.png, garden-apple-touch-icon.png
 │   └── assets/
 │       ├── audio/
 │       │   ├── bgm.mp3         # Фоновая музыка (-18.42 dBFS active RMS)
 │       │   └── place.wav       # Нормализованный звук постановки (-18.29 dBFS active RMS)
-│       └── images/cats/        # 5 спрайтов котиков (grey, orange, black, blue, lavender)
+│       ├── fonts/              # Nunito, DynaPuff и лицензии OFL
+│       ├── images/garden/      # Кнопки, рамки и украшения Garden Cozy
+│       └── images/cats/        # 5 спящих котят WebP
 ├── src/
 │   ├── main.ts                 # Оркестратор, состояние партии, ввод, импорт CSS
 │   ├── vite-env.d.ts           # Типы Vite и __APP_VERSION__
@@ -43,6 +47,7 @@ kotikoty/
 │   ├── engine/                 # Движок эффектов, аудио и загрузки
 │   │   ├── audio.ts            # Кривая pow(v, 1.5), SFX-шина, автопауза и единое восстановление
 │   │   ├── fx.ts               # Два canvas: искры поля и спрайт мыльных пузыриков 96×96
+│   │   ├── gardenSky.ts        # Пастельный фон WebGL с резервным градиентом CSS
 │   │   └── preloader.ts        # Взвешенная предзагрузка картинок, звука и шрифтов
 │   ├── ui/renderer.ts          # Безопасный DOM-рендер (textContent), попапы, баннеры, empty state
 │   └── styles/                 # tokens, board, tray, modals, loader, responsive

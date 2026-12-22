@@ -7,44 +7,43 @@
   flex: 0 0 auto;
 }
 
-.brand-title {
+.brand-title,
+.loader-logo {
   margin: 0;
-  font-size: clamp(28px, 7.6vw, 38px);
-  line-height: 1.02;
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  color: #6f4ce8;
-  text-shadow:
-    -1.5px -1.5px 0 #ffffff,
-    1.5px -1.5px 0 #ffffff,
-    -1.5px 1.5px 0 #ffffff,
-    1.5px 1.5px 0 #ffffff,
-    0 3px 0 #b8a2fa,
-    0 5px 0 rgba(102, 76, 198, 0.2),
-    0 8px 16px rgba(92, 68, 178, 0.24);
+  font: 700 clamp(32px, 8vw, 40px)/1.08 DynaPuff, Nunito, sans-serif;
+  letter-spacing: 0.02em;
+  color: #ff899d;
+  -webkit-text-stroke: 0.095em #563753;
+  paint-order: stroke fill;
+  text-shadow: 0 0.09em #563753, 0 0.16em #fff7da;
   white-space: nowrap;
 }
 
-@supports (paint-order: stroke fill) {
-  .brand-title {
-    -webkit-text-stroke: 2px #ffffff;
-    paint-order: stroke fill;
-    text-shadow:
-      0 3px 0 #b8a2fa,
-      0 5px 0 rgba(102, 76, 198, 0.2),
-      0 8px 16px rgba(92, 68, 178, 0.24);
-  }
+.brand-title::before,
+.brand-title::after {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 0.7em;
+  height: 0.7em;
+  margin: 0 0.36em;
+  background: url('/assets/images/garden/star.png') center / contain no-repeat;
+  transform: rotate(-15deg);
 }
 
-/* Header HUD (3D puffy clay dock — zero backdrop-filter for mobile GPU speed) */
+.brand-title::after {
+  background-image: url('/assets/images/garden/butterfly.png');
+  transform: rotate(12deg);
+}
+
 .hud {
   width: 100%;
   max-width: calc(var(--board-size) + var(--board-pad) * 2);
-  background: linear-gradient(180deg, #ffffff 0%, #f3eeff 100%);
-  border: 2px solid #ffffff;
-  border-radius: 22px;
-  padding: 7px 9px;
-  box-shadow: 0 5px 0 var(--clay-lip), var(--shadow-soft), inset 0 2px 0 rgba(255, 255, 255, 0.95);
+  background: var(--cream);
+  border: 2px solid var(--edge);
+  border-radius: 21px;
+  padding: 7px 10px 10px;
+  box-shadow: var(--panel-shadow);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -62,24 +61,25 @@
   min-width: 72px;
   padding: 5px 11px 4px;
   border-radius: 15px;
-  background: linear-gradient(180deg, #f9f6ff 0%, #ebe5ff 100%);
-  border: 1.5px solid #ffffff;
-  box-shadow: 0 3px 0 #d4ccf4, inset 0 2px 0 rgba(255, 255, 255, 0.92), 0 6px 10px rgba(102, 86, 176, 0.1);
+  background: #e8ddff;
+  border: 1.5px solid #ac8dc2;
+  box-shadow: inset 0 2px 0 #d9c6f0;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 
 .score-pill-best {
-  background: linear-gradient(180deg, #fff9e6 0%, #ffecc2 100%);
-  box-shadow: 0 3px 0 #e6bc65, inset 0 2px 0 rgba(255, 255, 255, 0.94), 0 6px 10px rgba(212, 148, 42, 0.16);
+  background: #ffe69d;
+  border-color: #db9955;
+  box-shadow: inset 0 2px 0 #ffd57c;
 }
 
 .score-label {
   display: flex;
   align-items: center;
   gap: 3px;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   color: var(--ink-muted);
   text-transform: uppercase;
@@ -88,10 +88,10 @@
 }
 
 .score-pill-best .score-label {
-  color: #966010;
+  color: #7f470e;
 }
 
-.crown-icon {
+.record-icon {
   width: 14px;
   height: 14px;
   flex: 0 0 auto;
@@ -143,21 +143,24 @@
   flex: 0 0 auto;
 }
 
-/* Squishy 3D Game Toy Buttons */
+/* Garden Cozy artwork includes the outline and bottom lip. */
 .icon-btn {
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 43px;
+  height: 43px;
+  border: 0;
   border-radius: 14px;
-  border: 2px solid #ffffff;
-  background: linear-gradient(180deg, #ffffff 0%, #ede8ff 100%);
-  color: #5b46a8;
-  display: grid;
-  place-items: center;
+  background: transparent;
   cursor: pointer;
   padding: 0;
-  box-shadow: 0 3.5px 0 #c6ccf0, 0 7px 12px rgba(96, 78, 178, 0.16), inset 0 2px 0 rgba(255, 255, 255, 0.96);
-  transition: transform 0.12s ease, filter 0.12s ease;
+  transition: transform 120ms ease;
+}
+
+.icon-btn img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
 }
 
 .settings-update-dot {
@@ -188,33 +191,6 @@
   transform: translateY(2px) scale(0.96);
 }
 
-.icon-btn svg {
-  width: 24px;
-  height: 24px;
-  display: block;
-}
-
-.game-btn-gold {
-  background: linear-gradient(180deg, #fff6cf 0%, #ffe08a 100%);
-  box-shadow: 0 3.5px 0 var(--clay-lip-gold), 0 7px 12px rgba(212, 148, 42, 0.24), inset 0 2px 0 rgba(255, 255, 255, 0.95);
-}
-
-.game-btn-lav {
-  background: linear-gradient(180deg, #f7efff 0%, #dfd0ff 100%);
-  box-shadow: 0 3.5px 0 var(--clay-lip-lav), 0 7px 12px rgba(124, 92, 224, 0.22), inset 0 2px 0 rgba(255, 255, 255, 0.95);
-}
-
-.game-btn-sky {
-  background: linear-gradient(180deg, #e8f8ff 0%, #bce7ff 100%);
-  box-shadow: 0 3.5px 0 var(--clay-lip-sky), 0 7px 12px rgba(64, 152, 222, 0.22), inset 0 2px 0 rgba(255, 255, 255, 0.95);
-}
-
-.game-close-btn {
-  background: linear-gradient(180deg, #fff1f5 0%, #ffd6e4 100%);
-  color: #b83d6a;
-  box-shadow: 0 3px 0 #e29ab4, 0 6px 10px rgba(196, 86, 128, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.92);
-}
-
 /* Floating Combo Bar inside .board-stage (zero dead gap when inactive) */
 .combo-bar {
   position: absolute;
@@ -224,9 +200,9 @@
   height: 26px;
   padding: 0 12px;
   border-radius: 999px;
-  background: linear-gradient(180deg, #f5eeff 0%, #d8ecff 100%);
-  border: 2px solid #ffffff;
-  box-shadow: 0 3px 0 #b5b8f2, 0 7px 14px rgba(96, 78, 178, 0.22);
+  background: #fff1bb;
+  border: 2px solid var(--edge);
+  box-shadow: 0 2px 0 var(--edge);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -253,7 +229,7 @@
 .combo-text {
   font-size: 12px;
   font-weight: 800;
-  color: #5f42c4;
+  color: var(--ink);
   letter-spacing: 0.01em;
 }
 
@@ -271,7 +247,7 @@
 }
 
 .combo-pip.lit {
-  background: linear-gradient(135deg, #9878f6, #4db2fa);
+  background: #ee6985;
   box-shadow: 0 0 8px rgba(133, 110, 245, 0.7);
   transform: scale(1.12);
 }
@@ -290,12 +266,10 @@
   position: relative;
   padding: var(--board-pad);
   border-radius: 26px;
-  background: linear-gradient(155deg, #c6b6fa 0%, #a2d5fc 100%);
-  border: 2.5px solid rgba(255, 255, 255, 0.96);
-  box-shadow:
-    0 6px 0 #94aee8,
-    0 18px 34px rgba(96, 78, 176, 0.22),
-    inset 0 2px 0 rgba(255, 255, 255, 0.82);
+  background: #a48abf;
+  border: 3px solid var(--edge);
+  box-shadow: 0 4px 0 var(--edge), var(--shadow-soft),
+    inset 0 3px 0 #d2b9e8, inset 0 -5px 0 #856699;
   touch-action: none;
   contain: layout style;
 }
@@ -336,24 +310,23 @@
 .cell {
   position: relative;
   z-index: 1;
-  border-radius: 13px;
-  background: rgba(248, 245, 255, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: inset 0 2px 4px rgba(114, 98, 180, 0.14);
+  border-radius: 25%;
+  background: #f4eafa;
+  box-shadow: inset 0 3px 0 #dfcfe9, 0 1px 0 #71578080;
   overflow: visible;
   touch-action: none;
-  transition: box-shadow 0.14s ease, border-color 0.14s ease;
+  transition: box-shadow 0.14s ease;
 }
 
 .cell.filled {
   z-index: 2;
-  border-color: transparent;
+  background: transparent;
   box-shadow: none;
 }
 
 .cell.ghost {
   z-index: 3;
-  border-color: transparent;
+  background: transparent;
   box-shadow: none;
 }
 
@@ -374,10 +347,10 @@
 
 .cell.will-clear .cat-tile,
 .drag-piece .cat-tile.will-clear {
-  border-color: rgba(255, 255, 255, 0.98);
+  outline: 2px solid #fff9ab;
   box-shadow:
     inset 0 2px 4px rgba(255, 255, 255, 0.95),
-    inset 0 -4px 7px var(--cat-shadow),
+    inset 0 -3px 5px #67385c3d,
     0 0 12px rgba(138, 192, 255, 0.8),
     0 0 22px rgba(182, 152, 255, 0.54);
   filter: saturate(1.12);
@@ -439,16 +412,7 @@
   pointer-events: none;
   z-index: 4;
   will-change: transform, opacity;
-  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.98)) drop-shadow(0 0 9px rgba(146, 198, 255, 0.92));
-}
-
-.cat-glint::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  -webkit-clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
-  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
-  background: radial-gradient(circle, #ffffff 0%, #e8f5ff 58%, rgba(255, 255, 255, 0) 100%);
+  background: url('/assets/images/garden/star.png') center / contain no-repeat;
 }
 
 .cell.will-clear .cat-glint,
@@ -496,37 +460,22 @@
   }
 }
 
-/* Puffy rounded-corner cat tile cushions + protruding cartoon cat head */
+/* Keep the full silhouette and the frame inside the same square at every scale. */
 .cat-tile {
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: 13px;
-  overflow: visible;
-  border: 1px solid rgba(255, 255, 255, 0.78);
-  box-shadow:
-    inset 0 3px 5px rgba(255, 255, 255, 0.78),
-    inset 0 -4px 7px var(--cat-shadow),
-    0 4px 10px rgba(74, 62, 132, 0.24);
-  background: linear-gradient(155deg, var(--cat-light) 0%, var(--cat-base) 56%, var(--cat-deep) 100%);
-}
-
-.cat-tile::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 52%);
-  pointer-events: none;
-  z-index: 1;
+  border-radius: 27%;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
 }
 
 .cat-photo {
   position: absolute;
-  left: -8%;
-  top: -12%;
-  width: 116%;
-  height: 116%;
+  left: 8%;
+  top: 5%;
+  width: 84%;
+  height: 82%;
   object-fit: contain;
   pointer-events: none;
   user-select: none;
@@ -534,50 +483,9 @@
   z-index: 2;
 }
 
-/* 0 — Grey British Shorthair */
-.cat-0 {
-  --cat-light: #e3e6ee;
-  --cat-base: #b8becf;
-  --cat-deep: #9097ad;
-  --cat-shadow: rgba(68, 74, 98, 0.32);
-}
-
-/* 1 — Orange Ginger Tabby */
-.cat-1 {
-  --cat-light: #ffe7ce;
-  --cat-base: #f8be86;
-  --cat-deep: #e09658;
-  --cat-shadow: rgba(154, 86, 36, 0.32);
-}
-
-/* 2 — Fluffy Black Cat */
-.cat-2 {
-  --cat-light: #9b95b5;
-  --cat-base: #625d7d;
-  --cat-deep: #3d3954;
-  --cat-shadow: rgba(28, 22, 48, 0.42);
-}
-
-/* 3 — Pastel Sky-Blue Russian Blue */
-.cat-3 {
-  --cat-light: #d7f1ff;
-  --cat-base: #8fd0f8;
-  --cat-deep: #5ca9dc;
-  --cat-shadow: rgba(38, 103, 150, 0.28);
-}
-
-/* 4 — Pastel Lavender British Shorthair */
-.cat-4 {
-  --cat-light: #eee4ff;
-  --cat-base: #c3a9fa;
-  --cat-deep: #9677e0;
-  --cat-shadow: rgba(93, 62, 166, 0.3);
-}
-
 .cell.ghost .cat-tile {
   opacity: 0.62;
-  border-style: dashed;
-  border-color: rgba(255, 255, 255, 0.94);
+  outline: 1px dashed var(--edge);
   box-shadow: 0 0 10px rgba(130, 110, 240, 0.32);
 }
 
@@ -587,7 +495,7 @@
 
 .cell.ghost.will-clear .cat-tile {
   opacity: 0.96;
-  border-style: solid;
+  outline-style: solid;
 }
 
 .cell.ghost.will-clear .cat-photo {

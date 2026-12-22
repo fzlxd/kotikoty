@@ -2,8 +2,7 @@ import type { CelebrationBanner, LeaderboardEntry } from '../types/game';
 import { CAT_PALETTES } from '../core/constants';
 import { sanitizePlayerName } from '../platform/storage';
 
-export interface CatTileOptions {
-  extraClass?: string;
+interface CatTileOptions {
   includeShine?: boolean;
 }
 
@@ -14,11 +13,12 @@ export interface ScoreAnimator {
 
 export function createCatTileElement(
   catType: number,
-  { extraClass = '', includeShine = true }: CatTileOptions = {},
+  { includeShine = true }: CatTileOptions = {},
 ): HTMLDivElement {
   const cat = CAT_PALETTES[catType] || CAT_PALETTES[4];
   const tile = document.createElement('div');
-  tile.className = extraClass ? `cat-tile cat-${catType} ${extraClass}` : `cat-tile cat-${catType}`;
+  tile.className = `cat-tile cat-${catType}`;
+  tile.style.backgroundImage = `url("${cat.frame}")`;
 
   const img = document.createElement('img');
   img.className = 'cat-photo';
@@ -92,11 +92,7 @@ export function renderLeaderboardList(
     const avatar = document.createElement('span');
     avatar.className = 'lb-avatar';
     avatar.setAttribute('aria-hidden', 'true');
-    const avatarImg = document.createElement('img');
-    avatarImg.src = (CAT_PALETTES[entry.avatar] || CAT_PALETTES[4]).src;
-    avatarImg.alt = '';
-    avatarImg.draggable = false;
-    avatar.appendChild(avatarImg);
+    avatar.appendChild(createCatTileElement(entry.avatar, { includeShine: false }));
 
     const nameWrap = document.createElement('span');
     nameWrap.className = 'lb-name-wrap';

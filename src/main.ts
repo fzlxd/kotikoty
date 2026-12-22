@@ -55,6 +55,7 @@ import { Capacitor } from '@capacitor/core';
 import { createNativeBridge } from './platform/nativeBridge';
 import { createAppUpdater } from './platform/updater';
 import { createAudioManager } from './engine/audio';
+import { startGardenSky } from './engine/gardenSky';
 import { createFxManager } from './engine/fx';
 import { runSplashPreloader } from './engine/preloader';
 import {
@@ -183,9 +184,6 @@ for (let r = 0; r < GRID_SIZE; r++) {
   cellEls.push(rowArr);
 }
 
-if (gameoverCatEl) gameoverCatEl.replaceChildren(createCatTileElement(4, { extraClass: 'modal-cat-tile' }));
-if (nameModalCatEl) nameModalCatEl.replaceChildren(createCatTileElement(3, { extraClass: 'modal-cat-tile' }));
-
 // Module-scoped game state (zero window globals)
 let hapticsEnabled = loadHapticsEnabled();
 
@@ -307,18 +305,13 @@ const avatarOptionBtns: HTMLButtonElement[] = [];
 
 function setMiniAvatar(container: HTMLElement | null, avatarIdx: number): void {
   if (!container) return;
-  const cat = CAT_PALETTES[avatarIdx] || CAT_PALETTES[4];
-  const img = document.createElement('img');
-  img.src = cat.src;
-  img.alt = '';
-  img.draggable = false;
-  container.replaceChildren(img);
+  container.replaceChildren(createCatTileElement(avatarIdx, { includeShine: false }));
 }
 
 function updateAvatarPickerSelection(avatarIdx: number): void {
   draftAvatar = avatarIdx;
   if (nameModalCatEl) {
-    nameModalCatEl.replaceChildren(createCatTileElement(avatarIdx, { extraClass: 'modal-cat-tile' }));
+    nameModalCatEl.replaceChildren(createCatTileElement(avatarIdx, { includeShine: false }));
   }
   avatarOptionBtns.forEach((btn, idx) => {
     const selected = idx === avatarIdx;
@@ -356,7 +349,7 @@ function syncPlayerNameLabels(): void {
   setMiniAvatar(leaderboardPlayerAvatarEl, playerAvatar);
   setMiniAvatar(settingsPlayerAvatarEl, playerAvatar);
   if (gameoverCatEl) {
-    gameoverCatEl.replaceChildren(createCatTileElement(playerAvatar, { extraClass: 'modal-cat-tile' }));
+    gameoverCatEl.replaceChildren(createCatTileElement(playerAvatar, { includeShine: false }));
   }
 }
 
@@ -563,17 +556,17 @@ function showPreview(piece: TrayPiece, startRow: number, startCol: number): void
 
 function renderTray(): void {
   const sampleRect = traySlotEls[0].getBoundingClientRect();
-  const maxW = Math.max(48, sampleRect.width - 18);
-  const maxH = Math.max(48, sampleRect.height - 18);
+  const maxW = Math.max(48, sampleRect.width - 14);
+  const maxH = Math.max(48, sampleRect.height - 14);
 
   traySlotEls.forEach((slotEl, idx) => {
     slotEl.replaceChildren();
     const piece = tray[idx];
     if (!piece) return;
 
-    const gap = 4;
+    const gap = 2;
     const cellSize = Math.floor(Math.min(
-      26,
+      34,
       (maxW - (piece.cols - 1) * gap) / piece.cols,
       (maxH - (piece.rows - 1) * gap) / piece.rows,
     ));
@@ -1737,6 +1730,7 @@ if (settingsUpdateBtn) {
 }
 
 // Initialize
+startGardenSky(document.querySelector<HTMLCanvasElement>('#garden-sky')!);
 void nativeBridge.initNativeChrome();
 syncPlayerNameLabels();
 applyMusicVolume(musicVolume, false);

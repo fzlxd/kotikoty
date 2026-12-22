@@ -7,28 +7,24 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="kotikoty" />
-  <meta name="theme-color" content="#f2ebff" />
+  <meta name="theme-color" content="#ffeadf" />
   <meta name="description" content="kotikoty — уютный пазл 8×8 с котиками, комбо-баннерами, мыльными пузыриками и таблицей лидеров" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/garden-icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/garden-apple-touch-icon.png" />
   <title>kotikoty</title>
 </head>
 <body>
-  <div class="bg-orbs" aria-hidden="true">
-    <span class="orb orb-1"></span>
-    <span class="orb orb-2"></span>
-    <span class="orb orb-3"></span>
-  </div>
+  <canvas id="garden-sky" aria-hidden="true"></canvas>
 
   <div id="loader-screen" class="loader-screen" role="status" aria-live="polite" aria-label="Загрузка игры kotikoty">
     <div class="loader-hero">
       <div class="loader-icon-wrap">
-        <span class="loader-star star-1" aria-hidden="true">✦</span>
-        <span class="loader-star star-2" aria-hidden="true">✦</span>
-        <span class="loader-star star-3" aria-hidden="true">•</span>
+        <img class="loader-star star-1" src="./assets/images/garden/star.png" alt="" draggable="false" />
+        <img class="loader-star star-2" src="./assets/images/garden/butterfly.png" alt="" draggable="false" />
+        <img class="loader-star star-3" src="./assets/images/garden/star.png" alt="" draggable="false" />
         <div class="loader-icon-badge">
-          <img class="loader-icon-cat" src="./assets/images/cats/cat-lavender.png" alt="kotikoty" draggable="false" />
+          <img class="loader-icon-cat" src="./assets/images/cats/rose.webp" alt="kotikoty" draggable="false" />
         </div>
       </div>
       <div class="loader-logo">kotikoty</div>
@@ -37,80 +33,12 @@
     <div class="loader-bottom">
       <div id="loader-track-wrap" class="loader-track-wrap">
         <div class="runner-heart" aria-hidden="true">
-          <svg viewBox="0 0 28 24">
-            <path d="M14 22S2 14.4 2 6.9C2 3.2 4.8 1 8.1 1c2.1 0 4 1.1 5.1 2.8h1.6C15.9 2.1 17.8 1 19.9 1 23.2 1 26 3.2 26 6.9 26 14.4 14 22 14 22z" fill="url(#heartGrad)" />
-            <defs>
-              <linearGradient id="heartGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#c395ff" />
-                <stop offset="100%" stop-color="#64c4ff" />
-              </linearGradient>
-            </defs>
-          </svg>
+          <img src="./assets/images/garden/heart.png" alt="" draggable="false" />
         </div>
 
-        <svg id="runner-left" class="runner-cat runner-left" viewBox="0 0 64 48" aria-hidden="true">
-          <g class="cat-rig">
-            <path class="cat-tail" d="M14 28C6 25 4 16 10 11" stroke="#a684f2" stroke-width="5.2" stroke-linecap="round" fill="none" />
-            <g class="leg-back">
-              <ellipse cx="19" cy="36" rx="4.2" ry="6.2" fill="#926de0" />
-            </g>
-            <g class="leg-front">
-              <ellipse cx="36" cy="36" rx="4.2" ry="6.2" fill="#926de0" />
-            </g>
-            <g class="cat-body">
-              <ellipse cx="27" cy="28" rx="14" ry="9.5" fill="#bc9ffa" />
-              <ellipse cx="28" cy="31" rx="9" ry="5" fill="#dfd0ff" opacity="0.7" />
-              <g class="leg-back-front">
-                <ellipse cx="22" cy="37" rx="4.2" ry="6.2" fill="#b494f5" />
-              </g>
-              <g class="leg-front-front">
-                <ellipse cx="39" cy="36" rx="4.2" ry="6.2" fill="#b494f5" />
-              </g>
-              <circle cx="43" cy="20" r="10.8" fill="#c7b0ff" />
-              <path d="M35 14L33 4l8 6z" fill="#a684f2" />
-              <path d="M45 11l7-6 1 10z" fill="#a684f2" />
-              <path d="M36 12.5L35 7l4.5 3.6z" fill="#f7bdd8" />
-              <path d="M46.5 10.8L50.5 7l.6 5.4z" fill="#f7bdd8" />
-              <circle cx="46.5" cy="19.5" r="2.2" fill="#3a286e" />
-              <circle cx="47.2" cy="18.7" r="0.85" fill="#ffffff" />
-              <ellipse cx="42.5" cy="22.8" rx="2.6" ry="1.5" fill="#f5a8cb" opacity="0.75" />
-              <path d="M51 21.8l2-1.2-0.3 2.3z" fill="#f299c2" />
-              <path d="M49 23.6c1.5 1.8 3.6 1.8 4.4 0.4" stroke="#5b419e" stroke-width="1.3" stroke-linecap="round" fill="none" />
-            </g>
-          </g>
-        </svg>
+        <img class="runner-cat runner-left" src="./assets/images/cats/mint.webp" alt="" draggable="false" />
 
-        <svg id="runner-right" class="runner-cat runner-right" viewBox="0 0 64 48" aria-hidden="true">
-          <g class="cat-rig">
-            <path class="cat-tail" d="M14 28C6 25 4 16 10 11" stroke="#56a9e3" stroke-width="5.2" stroke-linecap="round" fill="none" />
-            <g class="leg-back">
-              <ellipse cx="19" cy="36" rx="4.2" ry="6.2" fill="#4696cf" />
-            </g>
-            <g class="leg-front">
-              <ellipse cx="36" cy="36" rx="4.2" ry="6.2" fill="#4696cf" />
-            </g>
-            <g class="cat-body">
-              <ellipse cx="27" cy="28" rx="14" ry="9.5" fill="#7ec9f7" />
-              <ellipse cx="28" cy="31" rx="9" ry="5" fill="#ccecff" opacity="0.72" />
-              <g class="leg-back-front">
-                <ellipse cx="22" cy="37" rx="4.2" ry="6.2" fill="#72c1f2" />
-              </g>
-              <g class="leg-front-front">
-                <ellipse cx="39" cy="36" rx="4.2" ry="6.2" fill="#72c1f2" />
-              </g>
-              <circle cx="43" cy="20" r="10.8" fill="#8fd3fa" />
-              <path d="M35 14L33 4l8 6z" fill="#56a9e3" />
-              <path d="M45 11l7-6 1 10z" fill="#56a9e3" />
-              <path d="M36 12.5L35 7l4.5 3.6z" fill="#f7bdd8" />
-              <path d="M46.5 10.8L50.5 7l.6 5.4z" fill="#f7bdd8" />
-              <circle cx="46.5" cy="19.5" r="2.2" fill="#1d4968" />
-              <circle cx="47.2" cy="18.7" r="0.85" fill="#ffffff" />
-              <ellipse cx="42.5" cy="22.8" rx="2.6" ry="1.5" fill="#f5a8cb" opacity="0.75" />
-              <path d="M51 21.8l2-1.2-0.3 2.3z" fill="#f299c2" />
-              <path d="M49 23.6c1.5 1.8 3.6 1.8 4.4 0.4" stroke="#235b82" stroke-width="1.3" stroke-linecap="round" fill="none" />
-            </g>
-          </g>
-        </svg>
+        <img class="runner-cat runner-right" src="./assets/images/cats/honey.webp" alt="" draggable="false" />
 
         <div class="loader-track">
           <div id="loader-fill-left" class="loader-fill loader-fill-left"></div>
@@ -139,19 +67,7 @@
         </div>
         <div class="score-pill score-pill-best">
           <span class="score-label">
-            <svg class="crown-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <defs>
-                <linearGradient id="crownGold" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#ffe878" />
-                  <stop offset="60%" stop-color="#ffb838" />
-                  <stop offset="100%" stop-color="#e3821c" />
-                </linearGradient>
-              </defs>
-              <path d="M3.2 17.6L1.9 7.5a1.1 1.1 0 011.8-.95l4.1 3.3L11.1 4a1.05 1.05 0 011.8 0l3.3 5.85 4.1-3.3a1.1 1.1 0 011.8.95l-1.3 10.1a2 2 0 01-2 1.75H5.2a2 2 0 01-2-1.75z" fill="url(#crownGold)" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round" />
-              <circle cx="12" cy="13.5" r="2.2" fill="#8f63ff" stroke="#fff4b8" stroke-width="1" />
-              <rect x="4" y="18.2" width="16" height="3.2" rx="1.6" fill="#e88a1e" stroke="#ffffff" stroke-width="1" />
-              <path d="M6.5 11.2l1.6 1.2" stroke="#fff9d6" stroke-width="1.4" stroke-linecap="round" />
-            </svg>
+            <img class="record-icon" src="./assets/images/garden/star.png" alt="" draggable="false" />
             Рекорд
           </span>
           <span id="best-value" class="score-num">0</span>
@@ -159,50 +75,15 @@
       </div>
 
       <div class="hud-actions">
-        <button id="leaderboard-btn" class="icon-btn game-btn-gold" type="button" aria-label="Таблица лидеров" title="Таблица лидеров" aria-haspopup="dialog" aria-controls="leaderboard-modal">
-          <svg viewBox="0 0 28 28" aria-hidden="true">
-            <defs>
-              <linearGradient id="cupGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#fff099" />
-                <stop offset="55%" stop-color="#ffc145" />
-                <stop offset="100%" stop-color="#e5881d" />
-              </linearGradient>
-            </defs>
-            <path d="M7 7H4.2a1.7 1.7 0 00-1.6 2.2c.6 2 2.2 3.6 4.4 4.1M21 7h2.8a1.7 1.7 0 011.6 2.2c-.6 2-2.2 3.6-4.4 4.1" stroke="#f2a22a" stroke-width="2.6" stroke-linecap="round" fill="none" />
-            <path d="M7 5.5A1.5 1.5 0 018.5 4h11A1.5 1.5 0 0121 5.5v6a7 7 0 01-14 0v-6z" fill="url(#cupGrad)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
-            <rect x="12" y="18" width="4" height="3.2" rx="1" fill="#e58d22" />
-            <rect x="8.5" y="20.6" width="11" height="3.8" rx="1.9" fill="#c97214" stroke="#fff3c4" stroke-width="1.2" />
-            <path d="M14 7.7l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3 1-2z" fill="#ffffff" opacity="0.92" />
-          </svg>
+        <button id="leaderboard-btn" class="icon-btn" type="button" aria-label="Таблица лидеров" title="Таблица лидеров" aria-haspopup="dialog" aria-controls="leaderboard-modal">
+          <img src="./assets/images/garden/trophy.png" alt="" draggable="false" />
         </button>
-        <button id="settings-btn" class="icon-btn game-btn-lav" type="button" aria-label="Настройки" title="Настройки" aria-haspopup="dialog" aria-controls="settings-modal">
-          <svg viewBox="0 0 28 28" aria-hidden="true">
-            <defs>
-              <linearGradient id="gearGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#c9b0ff" />
-                <stop offset="55%" stop-color="#9670f7" />
-                <stop offset="100%" stop-color="#6b48d4" />
-              </linearGradient>
-            </defs>
-            <path d="M14 3.5l2.1 2.2 3-.6 1 2.9 2.9 1-.6 3 2.2 2-2.2 2 .6 3-2.9 1-1 2.9-3-.6L14 24.5l-2.1-2.2-3 .6-1-2.9-2.9-1 .6-3-2.2-2 2.2-2-.6-3 2.9-1 1-2.9 3 .6L14 3.5z" fill="url(#gearGrad)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
-            <circle cx="14" cy="14" r="4.6" fill="#ffffff" />
-            <circle cx="14" cy="14" r="2.7" fill="#70c8ff" />
-            <circle cx="13.1" cy="13.1" r="1" fill="#ffffff" />
-          </svg>
+        <button id="settings-btn" class="icon-btn" type="button" aria-label="Настройки" title="Настройки" aria-haspopup="dialog" aria-controls="settings-modal">
+          <img src="./assets/images/garden/settings.png" alt="" draggable="false" />
           <span id="settings-update-dot" class="settings-update-dot hidden" aria-hidden="true"></span>
         </button>
-        <button id="restart-btn" class="icon-btn game-btn-sky" type="button" aria-label="Новая игра" title="Новая игра">
-          <svg viewBox="0 0 28 28" aria-hidden="true">
-            <defs>
-              <linearGradient id="refreshGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#9be0ff" />
-                <stop offset="100%" stop-color="#2f94ea" />
-              </linearGradient>
-            </defs>
-            <path d="M21.8 14a7.8 7.8 0 11-2.2-5.4" stroke="url(#refreshGrad)" stroke-width="4.2" stroke-linecap="round" fill="none" />
-            <path d="M21.8 14a7.8 7.8 0 11-2.2-5.4" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" fill="none" opacity="0.65" />
-            <path d="M20.8 4.4l2.2 6.8-6.9-.9a1 1 0 01-.55-1.72l3.8-3.75a1 1 0 011.45-.43z" fill="#3da2f2" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round" />
-          </svg>
+        <button id="restart-btn" class="icon-btn" type="button" aria-label="Новая игра" title="Новая игра">
+          <img src="./assets/images/garden/again.png" alt="" draggable="false" />
         </button>
       </div>
     </header>
@@ -275,10 +156,8 @@
 
   <div id="name-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="name-modal-title">
     <div class="modal-card name-card">
-      <button id="close-name-btn" class="icon-btn game-close-btn modal-corner-close hidden" type="button" aria-label="Закрыть" title="Закрыть">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" />
-        </svg>
+      <button id="close-name-btn" class="icon-btn modal-corner-close hidden" type="button" aria-label="Закрыть" title="Закрыть">
+        <img src="./assets/images/garden/close.png" alt="" draggable="false" />
       </button>
       <div class="modal-cat" id="name-modal-cat" aria-hidden="true"></div>
       <h2 id="name-modal-title" class="modal-title">Добро пожаловать!</h2>
@@ -289,15 +168,8 @@
       <form id="name-form" class="name-form" novalidate>
         <div class="name-input-row">
           <input id="player-name-input" class="name-input" type="text" maxlength="36" autocomplete="nickname" placeholder="Например, Мурзик" aria-label="Имя игрока" />
-          <button id="random-name-btn" class="icon-btn game-btn-lav random-name-btn" type="button" title="Случайное имя" aria-label="Случайное имя">
-            <svg viewBox="0 0 28 28" aria-hidden="true">
-              <rect x="4" y="4" width="20" height="20" rx="6" fill="#ffffff" stroke="#8a68f2" stroke-width="2.2" />
-              <circle cx="9.8" cy="9.8" r="2" fill="#8b65f5" />
-              <circle cx="18.2" cy="9.8" r="2" fill="#46aaf7" />
-              <circle cx="14" cy="14" r="2" fill="#f07ab6" />
-              <circle cx="9.8" cy="18.2" r="2" fill="#46aaf7" />
-              <circle cx="18.2" cy="18.2" r="2" fill="#8b65f5" />
-            </svg>
+          <button id="random-name-btn" class="icon-btn random-name-btn" type="button" title="Случайное имя" aria-label="Случайное имя">
+            <img src="./assets/images/garden/random.png" alt="" draggable="false" />
           </button>
         </div>
         <p id="name-error" class="name-error hidden" role="alert">Введи имя (хотя бы 1 символ)</p>
@@ -310,10 +182,8 @@
     <div class="modal-card leaderboard-card">
       <div class="settings-top">
         <h2 id="leaderboard-title" class="modal-title">Таблица лидеров</h2>
-        <button id="close-leaderboard-btn" class="icon-btn game-close-btn settings-close-btn" type="button" aria-label="Закрыть" title="Закрыть">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" />
-          </svg>
+        <button id="close-leaderboard-btn" class="icon-btn settings-close-btn" type="button" aria-label="Закрыть" title="Закрыть">
+          <img src="./assets/images/garden/close.png" alt="" draggable="false" />
         </button>
       </div>
 
@@ -339,10 +209,8 @@
     <div class="modal-card settings-card">
       <div class="settings-top">
         <h2 id="settings-title" class="modal-title">Настройки</h2>
-        <button id="close-settings-btn" class="icon-btn game-close-btn settings-close-btn" type="button" aria-label="Закрыть" title="Закрыть">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" />
-          </svg>
+        <button id="close-settings-btn" class="icon-btn settings-close-btn" type="button" aria-label="Закрыть" title="Закрыть">
+          <img src="./assets/images/garden/close.png" alt="" draggable="false" />
         </button>
       </div>
 
@@ -363,18 +231,9 @@
           <span id="music-pct" class="setting-pct">55%</span>
         </div>
         <div class="setting-control">
-          <button id="music-mute-btn" class="icon-btn game-btn-lav mute-mini-btn" type="button" aria-label="Выключить музыку" aria-pressed="false">
-            <svg class="icon-on" viewBox="0 0 26 26" aria-hidden="true">
-              <path d="M10.5 17.5V7l10-2.2v10.5" stroke="#7d56eb" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-              <circle cx="8" cy="18.2" r="3.4" fill="#a280ff" stroke="#ffffff" stroke-width="1.4" />
-              <circle cx="18" cy="16.2" r="3.4" fill="#52b8fc" stroke="#ffffff" stroke-width="1.4" />
-            </svg>
-            <svg class="icon-off hidden" viewBox="0 0 26 26" aria-hidden="true">
-              <path d="M10.5 17.5V7l10-2.2v10.5" stroke="#9aa0be" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-              <circle cx="8" cy="18.2" r="3.2" fill="#bfc4da" />
-              <circle cx="18" cy="16.2" r="3.2" fill="#bfc4da" />
-              <path d="M4 4l18 18" stroke="#e45e8e" stroke-width="3" stroke-linecap="round" />
-            </svg>
+          <button id="music-mute-btn" class="icon-btn mute-mini-btn" type="button" aria-label="Выключить музыку" aria-pressed="false">
+            <img class="icon-on" src="./assets/images/garden/music.png" alt="" draggable="false" />
+            <img class="icon-off hidden" src="./assets/images/garden/music-off.png" alt="" draggable="false" />
           </button>
           <input id="music-slider" class="volume-slider" type="range" min="0" max="100" step="1" value="55" aria-label="Громкость музыки" />
         </div>
@@ -386,15 +245,9 @@
           <span id="sfx-pct" class="setting-pct">55%</span>
         </div>
         <div class="setting-control">
-          <button id="sfx-mute-btn" class="icon-btn game-btn-sky mute-mini-btn" type="button" aria-label="Выключить звуковые эффекты" aria-pressed="false">
-            <svg class="icon-on" viewBox="0 0 26 26" aria-hidden="true">
-              <path d="M4 10.2h4l5.2-4.2v14L8 15.8H4a1.5 1.5 0 01-1.5-1.5v-2.6A1.5 1.5 0 014 10.2z" fill="#46aaf7" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round" />
-              <path d="M16.8 9.2a5.2 5.2 0 010 7.6M19.8 6.4a9.2 9.2 0 010 13.2" stroke="#8560f0" stroke-width="2.6" stroke-linecap="round" fill="none" />
-            </svg>
-            <svg class="icon-off hidden" viewBox="0 0 26 26" aria-hidden="true">
-              <path d="M4 10.2h4l5.2-4.2v14L8 15.8H4a1.5 1.5 0 01-1.5-1.5v-2.6A1.5 1.5 0 014 10.2z" fill="#bfc4da" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round" />
-              <path d="M17 9.5l6 7M23 9.5l-6 7" stroke="#e45e8e" stroke-width="2.8" stroke-linecap="round" />
-            </svg>
+          <button id="sfx-mute-btn" class="icon-btn mute-mini-btn" type="button" aria-label="Выключить звуковые эффекты" aria-pressed="false">
+            <img class="icon-on" src="./assets/images/garden/sound.png" alt="" draggable="false" />
+            <img class="icon-off hidden" src="./assets/images/garden/sound-off.png" alt="" draggable="false" />
           </button>
           <input id="sfx-slider" class="volume-slider" type="range" min="0" max="100" step="1" value="55" aria-label="Громкость звуковых эффектов" />
         </div>
@@ -402,14 +255,7 @@
 
       <div class="setting-group setting-toggle-row">
         <div class="setting-toggle-info">
-          <span class="setting-toggle-icon" aria-hidden="true">
-            <svg viewBox="0 0 26 26">
-              <rect x="8" y="4" width="10" height="18" rx="3" fill="#b492ff" stroke="#ffffff" stroke-width="1.5" />
-              <rect x="10.2" y="7" width="5.6" height="10" rx="1.2" fill="#d9f0ff" />
-              <circle cx="13" cy="19.3" r="1.1" fill="#ffffff" />
-              <path d="M5 8.5L3 11l2 2.5L3 16l2 2M21 8.5L23 11l-2 2.5 2 2.5-2 2" stroke="#48aef8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-            </svg>
-          </span>
+          <img class="setting-toggle-icon" src="./assets/images/garden/phone.png" alt="" draggable="false" />
           <div class="setting-toggle-text">
             <span class="setting-label">Вибрация</span>
             <span id="haptics-status" class="setting-status">Включена</span>
