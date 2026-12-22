@@ -31,6 +31,31 @@ export function canPlace(matrix: ShapeMatrix, startRow: number, startCol: number
   return true;
 }
 
+// Coordinates are measured in cells, with (0, 0) at the first cell's center.
+export function findTapPlacement(matrix: ShapeMatrix, grid: Grid, row: number, col: number): GridCoord | null {
+  const targetR = Math.round(row);
+  const targetC = Math.round(col);
+  if (grid[targetR]?.[targetC] !== null) return null;
+
+  const idealR = row - (matrix.length - 1) / 2;
+  const idealC = col - (matrix[0].length - 1) / 2;
+  let best: GridCoord | null = null;
+  let bestDistance = Infinity;
+  for (let pr = 0; pr < matrix.length; pr++) {
+    for (let pc = 0; pc < matrix[pr].length; pc++) {
+      if (!matrix[pr][pc]) continue;
+      const r = targetR - pr;
+      const c = targetC - pc;
+      const distance = (r - idealR) ** 2 + (c - idealC) ** 2;
+      if (distance < bestDistance && canPlace(matrix, r, c, grid)) {
+        best = { r, c };
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
 function findFirstFit(matrix: ShapeMatrix, targetGrid: Grid): { row: number; col: number } | null {
   const rows = matrix.length;
   const cols = matrix[0].length;

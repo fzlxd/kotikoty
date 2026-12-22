@@ -42,6 +42,7 @@
 }
 
 .modal-cat {
+  flex-shrink: 0;
   width: 82px;
   height: 82px;
   position: relative;

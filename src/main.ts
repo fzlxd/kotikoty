@@ -21,6 +21,7 @@ import {
   canPlace,
   computeClearGroups,
   createEmptyGrid,
+  findTapPlacement,
   getFullLines,
   getPreviewClears,
   resolveCelebration,
@@ -45,8 +46,8 @@ import {
   saveHapticsEnabled,
   saveMusicVolume,
   savePlayerAvatar,
-  savePlayerName,
   saveSfxVolume,
+  updatePlayerProfile,
   upsertPlayerScore,
 } from './platform/storage';
 import { fetchGlobalLeaderboard, submitGlobalScore } from './platform/leaderboardApi';
@@ -83,6 +84,7 @@ interface DragState {
 }
 
 // DOM References
+const appShell = document.querySelector<HTMLElement>('.app-shell')!;
 const boardFrameEl = document.querySelector<HTMLElement>('.board-frame');
 const boardEl = document.getElementById('board')!;
 const traySlotEls = Array.from(document.querySelectorAll<HTMLElement>('.tray-slot'));
@@ -122,6 +124,7 @@ const finalScoreEl = document.getElementById('final-score')!;
 const finalBestEl = document.getElementById('final-best')!;
 const finalLinesEl = document.getElementById('final-lines');
 const finalComboEl = document.getElementById('final-combo');
+const finalRankLabel = document.getElementById('final-rank-label')!;
 const finalRankEl = document.getElementById('final-rank');
 const playAgainBtn = document.getElementById('play-again-btn')!;
 const gameoverLeaderboardBtn = document.getElementById('gameover-leaderboard-btn');
@@ -246,6 +249,7 @@ applyUserResetEpochIfNeeded();
 const playerCreds = getOrCreatePlayerCredentials();
 let globalSnapshot: GlobalLeaderboardResponse | null = null;
 let lastGlobalSubmitAt = 0;
+let leaderboardRequestId = 0;
 
 let leaderboard: LeaderboardEntry[] = loadLeaderboard();
 let playerName = loadPlayerName();
@@ -417,8 +421,8 @@ function applyHapticsEnabled(enabled: boolean, persist = true): void {
 }
 
 // Geometry helpers
-function getBoardMetrics(forceFresh = false): BoardMetrics {
-  if (!forceFresh && cachedBoardMetrics) return cachedBoardMetrics;
+function getBoardMetrics(): BoardMetrics {
+  if (cachedBoardMetrics) return cachedBoardMetrics;
   const first = cellEls[0][0].getBoundingClientRect();
   const last = cellEls[GRID_SIZE - 1][GRID_SIZE - 1].getBoundingClientRect();
   const cellW = first.width;
@@ -662,31 +666,15 @@ function setLeaderboardStatus(text: string): void {
   if (leaderboardStatusEl) leaderboardStatusEl.textContent = text;
 }
 
-async function syncGlobalLeaderboard({
-  submit = false,
-  scoreOverride,
-  comboOverride,
-  updateModal = false,
-  forceSubmit = false,
-}: {
-  submit?: boolean;
-  scoreOverride?: number;
-  comboOverride?: number;
-  updateModal?: boolean;
-  forceSubmit?: boolean;
-} = {}): Promise<void> {
+async function syncGlobalLeaderboard({ forceSubmit = false }: { forceSubmit?: boolean } = {}): Promise<void> {
   const isNative = Capacitor.isNativePlatform();
-  const targetScore = scoreOverride ?? Math.max(bestScore, score);
-  const targetCombo = comboOverride ?? maxComboThisRun;
-  const shouldSubmit =
-    submit &&
-    Boolean(playerName) &&
-    (targetScore > 0 || Boolean(globalSnapshot?.playerEntry));
+  const shouldSubmit = playerName && (bestScore > 0 || globalSnapshot?.playerEntry);
 
   if (shouldSubmit && !forceSubmit && Date.now() - lastGlobalSubmitAt < 8000) {
     return;
   }
 
+  const requestId = ++leaderboardRequestId;
   let res: GlobalLeaderboardResponse | null = null;
   if (shouldSubmit) {
     lastGlobalSubmitAt = Date.now();
@@ -695,8 +683,8 @@ async function syncGlobalLeaderboard({
         playerId: playerCreds.playerId,
         playerToken: playerCreds.playerToken,
         name: playerName,
-        score: targetScore,
-        maxCombo: targetCombo,
+        score: bestScore,
+        maxCombo: getLeaderboardEntry(leaderboard, playerName)?.maxCombo ?? maxComboThisRun,
         avatar: playerAvatar,
       },
       isNative,
@@ -705,6 +693,13 @@ async function syncGlobalLeaderboard({
     res = await fetchGlobalLeaderboard(playerCreds.playerId, isNative);
   }
 
+  // A slow request started before a profile edit or game over must not overwrite newer data.
+  if (requestId !== leaderboardRequestId) return;
+  if (finalRankEl && isGameOver) {
+    const rank = res ? res.playerRank : getPlayerRank(leaderboard, playerName);
+    finalRankLabel.textContent = res ? 'Место' : 'Локально';
+    finalRankEl.textContent = rank ? `#${rank}` : '—';
+  }
   if (res) {
     globalSnapshot = res;
     setLeaderboardStatus(
@@ -712,17 +707,13 @@ async function syncGlobalLeaderboard({
         ? `Общий рейтинг · Топ-10 · Игроков: ${res.totalPlayers}`
         : 'Общий рейтинг · Топ-10',
     );
-    if (finalRankEl && isGameOver) {
-      const rank = res.playerRank ?? (playerName ? getPlayerRank(leaderboard, playerName) : null);
-      finalRankEl.textContent = rank ? `#${rank}` : '—';
-    }
   } else if (!globalSnapshot) {
     setLeaderboardStatus('Локальный рейтинг (нет сети)');
   } else {
     setLeaderboardStatus('Показан сохранённый Топ-10 (нет сети)');
   }
 
-  if (updateModal || (leaderboardModal && !leaderboardModal.classList.contains('hidden'))) {
+  if (leaderboardModal && !leaderboardModal.classList.contains('hidden')) {
     renderCurrentLeaderboard();
   }
 }
@@ -737,11 +728,7 @@ function commitScoreIncrease({ suppressNewRecordBanner = false }: { suppressNewR
     if (playerName) {
       const res = upsertPlayerScore(leaderboard, playerName, bestScore, maxComboThisRun, playerAvatar);
       leaderboard = res.leaderboard;
-      void syncGlobalLeaderboard({
-        submit: true,
-        scoreOverride: bestScore,
-        comboOverride: maxComboThisRun,
-      });
+      void syncGlobalLeaderboard();
     }
     if (initialBestAtRunStart > 0 && !beatBestToastShown) {
       beatBestToastShown = true;
@@ -764,6 +751,7 @@ function commitScoreIncrease({ suppressNewRecordBanner = false }: { suppressNewR
 }
 
 function dealTray(): void {
+  spawnedPieceIds.clear();
   tray = generateBalancedTray({
     grid,
     score,
@@ -979,18 +967,14 @@ function postMoveCheck(): void {
 
 function triggerGameOver(): void {
   isGameOver = true;
+  appShell.inert = true;
   selectedSlot = null;
   clearPreview();
   const stats = runLedger.getStats();
   if (playerName) {
     const res = upsertPlayerScore(leaderboard, playerName, Math.max(bestScore, stats.totalScore), stats.maxCombo, playerAvatar);
     leaderboard = res.leaderboard;
-    void syncGlobalLeaderboard({
-      submit: true,
-      scoreOverride: Math.max(bestScore, stats.totalScore),
-      comboOverride: stats.maxCombo,
-      forceSubmit: true,
-    });
+    void syncGlobalLeaderboard({ forceSubmit: true });
   }
   audio.sfx.gameOver();
   nativeBridge.hapticGameOver();
@@ -998,14 +982,12 @@ function triggerGameOver(): void {
   finalBestEl.textContent = String(bestScore);
   if (finalLinesEl) finalLinesEl.textContent = String(stats.linesCleared);
   if (finalComboEl) finalComboEl.textContent = `×${stats.maxCombo}`;
-  if (finalRankEl) {
-    const rank = globalSnapshot?.playerRank ?? (playerName ? getPlayerRank(leaderboard, playerName) : null);
-    finalRankEl.textContent = rank ? `#${rank}` : '—';
-  }
+  finalRankLabel.textContent = 'Место';
+  if (finalRankEl) finalRankEl.textContent = playerName ? '…' : '—';
   newBestBadge.classList.toggle('hidden', !(beatBestThisRun && stats.totalScore > 0));
   gameOverTimer = window.setTimeout(() => {
     gameOverTimer = null;
-    gameoverModal.classList.remove('hidden');
+    showModal(gameoverModal);
   }, 260);
 }
 
@@ -1055,9 +1037,7 @@ function resetGame(): void {
   isGameOver = false;
   selectedSlot = null;
   returningSlotIndex = null;
-  spawnedPieceIds.clear();
-  gameoverModal.classList.add('hidden');
-  if (leaderboardModal) leaderboardModal.classList.add('hidden');
+  showModal(null);
   leaderboardReturnTo = null;
 
   dealTray();
@@ -1101,61 +1081,12 @@ function computeDropCoords(piece: TrayPiece, clientX: number, clientY: number, l
   return { row, col, exactRow, exactCol, topLeftX, topLeftY };
 }
 
-function getPieceCenterPx(piece: TrayPiece, row: number, col: number, metrics: BoardMetrics) {
-  const pieceW = piece.cols * metrics.cellW + (piece.cols - 1) * metrics.gapX;
-  const pieceH = piece.rows * metrics.cellH + (piece.rows - 1) * metrics.gapY;
-  return {
-    cx: metrics.originX + col * metrics.stepX + pieceW / 2,
-    cy: metrics.originY + row * metrics.stepY + pieceH / 2,
-  };
-}
-
-function computeClickCoords(piece: TrayPiece, clientX: number, clientY: number, metrics: BoardMetrics) {
-  const base = computeDropCoords(piece, clientX, clientY, 0, metrics);
-  if (canPlace(piece.matrix, base.row, base.col, grid)) return base;
-
-  const hoverRow = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor((clientY - metrics.originY + metrics.gapY * 0.5) / metrics.stepY)));
-  const hoverCol = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor((clientX - metrics.originX + metrics.gapX * 0.5) / metrics.stepX)));
-
-  let bestCover: typeof base | null = null;
-  let bestCoverDist = Infinity;
-  for (let pr = 0; pr < piece.rows; pr++) {
-    for (let pc = 0; pc < piece.cols; pc++) {
-      if (!piece.matrix[pr][pc]) continue;
-      const r = hoverRow - pr;
-      const c = hoverCol - pc;
-      if (!canPlace(piece.matrix, r, c, grid)) continue;
-      const { cx, cy } = getPieceCenterPx(piece, r, c, metrics);
-      const dist = Math.hypot(cx - clientX, cy - clientY);
-      if (dist < bestCoverDist) {
-        bestCoverDist = dist;
-        bestCover = { ...base, row: r, col: c };
-      }
-    }
-  }
-  if (bestCover) return bestCover;
-
-  const clampedRow = Math.max(0, Math.min(GRID_SIZE - piece.rows, base.row));
-  const clampedCol = Math.max(0, Math.min(GRID_SIZE - piece.cols, base.col));
-  if (canPlace(piece.matrix, clampedRow, clampedCol, grid)) {
-    return { ...base, row: clampedRow, col: clampedCol };
-  }
-
-  let bestNear: typeof base | null = null;
-  let bestNearDist = Infinity;
-  for (let r = 0; r <= GRID_SIZE - piece.rows; r++) {
-    for (let c = 0; c <= GRID_SIZE - piece.cols; c++) {
-      if (Math.hypot(r - base.row, c - base.col) > 1.55) continue;
-      if (!canPlace(piece.matrix, r, c, grid)) continue;
-      const { cx, cy } = getPieceCenterPx(piece, r, c, metrics);
-      const dist = Math.hypot(cx - clientX, cy - clientY);
-      if (dist < bestNearDist) {
-        bestNearDist = dist;
-        bestNear = { ...base, row: r, col: c };
-      }
-    }
-  }
-  return bestNear || base;
+function computeClickCoords(piece: TrayPiece, e: MouseEvent): GridCoord | null {
+  const { originX, originY, cellW, cellH, stepX, stepY } = getBoardMetrics();
+  return findTapPlacement(piece.matrix, grid,
+    (e.clientY - originY - cellH / 2) / stepY,
+    (e.clientX - originX - cellW / 2) / stepX,
+  );
 }
 
 function syncTraySelection(): void {
@@ -1233,7 +1164,7 @@ function activateDrag(clientX: number, clientY: number): void {
 function onGlobalPointerMove(e: PointerEvent): void {
   if (!dragState || e.pointerId !== dragState.pointerId) return;
   if (e.pointerType === 'mouse' && e.buttons === 0) {
-    onGlobalPointerUp(e);
+    onGlobalPointerCancel(e);
     return;
   }
   e.preventDefault();
@@ -1274,6 +1205,8 @@ function cancelDrag(): void {
 function onGlobalPointerUp(e: PointerEvent): void {
   if (!dragState || e.pointerId !== dragState.pointerId) return;
   const state = dragState;
+  // A fast release may arrive without a final pointermove.
+  if (state.moved) positionDrag(e.clientX, e.clientY);
   cleanupDragListeners();
   dragLayerEl.replaceChildren();
   state.pieceEl.classList.remove('pressing');
@@ -1319,7 +1252,9 @@ function onPiecePointerDown(e: PointerEvent, slotIndex: number, pieceEl: HTMLDiv
   audio.ensureAudio();
 
   const metrics = getBoardMetrics();
-  const liftY = e.pointerType === 'touch' ? -76 : -14;
+  // In landscape the tray sits beside the board. Leave room to reach the last row.
+  const roomBelow = window.innerHeight - metrics.boardRect.bottom;
+  const liftY = e.pointerType === 'touch' ? -Math.max(0, Math.min(76, roomBelow)) : -14;
 
   // Defer drag sprite creation & lift until movement crosses touch-slop threshold so taps never jitter
   dragState = {
@@ -1369,6 +1304,13 @@ if (boardFrameEl) boardFrameEl.addEventListener('contextmenu', preventContextMen
 if (trayEl) trayEl.addEventListener('contextmenu', preventContextMenu);
 
 // Modals: Name Onboarding / Rename, Leaderboard, Settings
+function showModal(active: HTMLElement | null): void {
+  for (const modal of [nameModal, leaderboardModal, settingsModal, gameoverModal]) {
+    modal?.classList.toggle('hidden', modal !== active);
+  }
+  appShell.inert = Boolean(active) || isSplashBlocking();
+}
+
 function openNameModal({ mode = 'onboard', returnTo = null }: { mode?: NameModalMode; returnTo?: ModalReturnTarget } = {}): void {
   if (!nameModal) return;
   cancelDrag();
@@ -1392,7 +1334,7 @@ function openNameModal({ mode = 'onboard', returnTo = null }: { mode?: NameModal
     playerNameInput.classList.remove('shake');
     playerNameInput.value = isRename ? playerName : '';
   }
-  nameModal.classList.remove('hidden');
+  showModal(nameModal);
   window.setTimeout(() => {
     if (playerNameInput && !nameModal.classList.contains('hidden')) {
       playerNameInput.focus();
@@ -1403,12 +1345,8 @@ function openNameModal({ mode = 'onboard', returnTo = null }: { mode?: NameModal
 
 function closeNameModal(): void {
   if (!nameModal || nameModalMode !== 'rename') return;
-  nameModal.classList.add('hidden');
-  if (nameModalReturnTo === 'leaderboard') {
-    openLeaderboard(leaderboardReturnTo);
-  } else if (nameModalReturnTo === 'settings') {
-    settingsModal.classList.remove('hidden');
-  }
+  showModal(nameModalReturnTo === 'leaderboard' ? leaderboardModal : settingsModal);
+  if (nameModalReturnTo === 'leaderboard') renderCurrentLeaderboard();
   nameModalReturnTo = null;
 }
 
@@ -1442,55 +1380,31 @@ function submitPlayerName(): void {
     return;
   }
 
-  const wasOnboard = nameModalMode === 'onboard';
-  playerName = savePlayerName(clean);
-  playerAvatar = savePlayerAvatar(draftAvatar);
-  const existing = getLeaderboardEntry(leaderboard, playerName);
-  const storedBest = loadBestScore();
-
-  if (existing) {
-    bestScore = Math.max(existing.score, score);
-  } else if (wasOnboard && storedBest > 0) {
-    bestScore = Math.max(storedBest, score);
-  } else {
-    bestScore = score;
-  }
-
-  const res = upsertPlayerScore(leaderboard, playerName, bestScore, maxComboThisRun, playerAvatar);
-  leaderboard = res.leaderboard;
-  saveBestScore(bestScore);
-  initialBestAtRunStart = bestScore;
-  beatBestThisRun = false;
-  beatBestToastShown = false;
+  const profile = updatePlayerProfile(leaderboard, playerName, clean, draftAvatar, bestScore, maxComboThisRun);
+  playerName = clean;
+  playerAvatar = draftAvatar;
+  leaderboard = profile.leaderboard;
+  bestScore = profile.bestScore;
+  if (nameModalMode === 'onboard') initialBestAtRunStart = bestScore;
   syncPlayerNameLabels();
   updateHud(true);
 
-  if (bestScore > 0 || globalSnapshot?.playerEntry) {
-    void syncGlobalLeaderboard({
-      submit: true,
-      scoreOverride: bestScore,
-      comboOverride: maxComboThisRun,
-      updateModal: nameModalReturnTo === 'leaderboard',
-      forceSubmit: true,
-    });
-  }
-
   audio.sfx.select();
   nativeBridge.hapticPick();
-  if (nameModal) nameModal.classList.add('hidden');
-
   if (nameModalReturnTo === 'leaderboard') {
-    setLeaderboardStatus('Обновляем Топ-10…');
-    renderCurrentLeaderboard();
-    if (leaderboardModal) leaderboardModal.classList.remove('hidden');
-  } else if (nameModalReturnTo === 'settings') {
-    settingsModal.classList.remove('hidden');
+    openLeaderboard(leaderboardReturnTo);
   } else {
-    const rect = nameModalCatEl ? nameModalCatEl.getBoundingClientRect() : null;
-    if (rect && rect.width > 0) {
-      fx.spawnSoapBubbles(rect.left + rect.width / 2, rect.top + rect.height / 2, 12, {
-        spread: 18, minR: 5, maxR: 15, speedMin: 30, speedMax: 105, lift: 58, maxLifeMin: 0.7, maxLifeMax: 1.2,
-      });
+    if (bestScore > 0 || globalSnapshot?.playerEntry) void syncGlobalLeaderboard({ forceSubmit: true });
+    if (nameModalReturnTo === 'settings') {
+      showModal(settingsModal);
+    } else {
+      const rect = nameModalCatEl?.getBoundingClientRect();
+      showModal(null);
+      if (rect && rect.width > 0) {
+        fx.spawnSoapBubbles(rect.left + rect.width / 2, rect.top + rect.height / 2, 12, {
+          spread: 18, minR: 5, maxR: 15, speedMin: 30, speedMax: 105, lift: 58, maxLifeMin: 0.7, maxLifeMax: 1.2,
+        });
+      }
     }
   }
   nameModalReturnTo = null;
@@ -1502,15 +1416,11 @@ function isMandatoryOnboardingOpen(): boolean {
 
 function openLeaderboard(returnTo: ModalReturnTarget = null): void {
   if (!leaderboardModal || isMandatoryOnboardingOpen()) return;
-  settingsModal.classList.add('hidden');
   cancelDrag();
   selectedSlot = null;
   clearPreview();
   renderTray();
   leaderboardReturnTo = returnTo;
-  if (returnTo === 'gameover') {
-    gameoverModal.classList.add('hidden');
-  }
   if (playerName) {
     const res = upsertPlayerScore(leaderboard, playerName, Math.max(bestScore, score), maxComboThisRun, playerAvatar);
     leaderboard = res.leaderboard;
@@ -1518,40 +1428,30 @@ function openLeaderboard(returnTo: ModalReturnTarget = null): void {
   syncPlayerNameLabels();
   setLeaderboardStatus('Обновляем Топ-10…');
   renderCurrentLeaderboard();
-  leaderboardModal.classList.remove('hidden');
-  void syncGlobalLeaderboard({
-    submit: Boolean(playerName && (Math.max(bestScore, score) > 0 || globalSnapshot?.playerEntry)),
-    scoreOverride: Math.max(bestScore, score),
-    comboOverride: maxComboThisRun,
-    updateModal: true,
-    forceSubmit: true,
-  });
+  showModal(leaderboardModal);
+  void syncGlobalLeaderboard({ forceSubmit: true });
 }
 
 function closeLeaderboard(): void {
   if (!leaderboardModal) return;
-  leaderboardModal.classList.add('hidden');
-  if (leaderboardReturnTo === 'gameover' && isGameOver) {
-    gameoverModal.classList.remove('hidden');
-  }
+  showModal(leaderboardReturnTo === 'gameover' && isGameOver ? gameoverModal : null);
   leaderboardReturnTo = null;
 }
 
 function openSettings(): void {
   if (isMandatoryOnboardingOpen()) return;
-  if (leaderboardModal) leaderboardModal.classList.add('hidden');
   leaderboardReturnTo = null;
   cancelDrag();
   selectedSlot = null;
   clearPreview();
   renderTray();
   syncPlayerNameLabels();
-  settingsModal.classList.remove('hidden');
+  showModal(settingsModal);
   void appUpdater.checkNow();
 }
 
 function closeSettings(): void {
-  settingsModal.classList.add('hidden');
+  showModal(null);
 }
 
 function handleViewportChange(): void {
@@ -1662,9 +1562,8 @@ boardEl.addEventListener('pointermove', (e: PointerEvent) => {
   if (dragState || selectedSlot === null || isAnimating || isGameOver) return;
   const piece = tray[selectedSlot];
   if (!piece) return;
-  const metrics = getBoardMetrics();
-  const { row, col } = computeClickCoords(piece, e.clientX, e.clientY, metrics);
-  if (canPlace(piece.matrix, row, col, grid)) showPreview(piece, row, col);
+  const target = computeClickCoords(piece, e);
+  if (target) showPreview(piece, target.r, target.c);
   else clearPreview();
 });
 
@@ -1676,10 +1575,9 @@ boardEl.addEventListener('click', (e: MouseEvent) => {
   if (dragState || selectedSlot === null || isAnimating || isGameOver) return;
   const piece = tray[selectedSlot];
   if (!piece) return;
-  const metrics = getBoardMetrics();
-  const { row, col } = computeClickCoords(piece, e.clientX, e.clientY, metrics);
-  if (canPlace(piece.matrix, row, col, grid)) {
-    placePiece(selectedSlot, row, col);
+  const target = computeClickCoords(piece, e);
+  if (target) {
+    placePiece(selectedSlot, target.r, target.c);
   } else {
     audio.sfx.invalid();
     nativeBridge.hapticInvalid();
@@ -1725,7 +1623,6 @@ if (changeNameBtn) {
     audio.ensureAudio();
     audio.sfx.uiClick();
     nativeBridge.hapticUiTap();
-    if (leaderboardModal) leaderboardModal.classList.add('hidden');
     openNameModal({ mode: 'rename', returnTo: 'leaderboard' });
   });
 }
@@ -1735,7 +1632,6 @@ if (settingsRenameBtn) {
     audio.ensureAudio();
     audio.sfx.uiClick();
     nativeBridge.hapticUiTap();
-    settingsModal.classList.add('hidden');
     openNameModal({ mode: 'rename', returnTo: 'settings' });
   });
 }
@@ -1874,5 +1770,6 @@ runSplashPreloader({
   },
   onHidden: () => {
     if (!playerName) openNameModal({ mode: 'onboard' });
+    else showModal(null);
   },
 });

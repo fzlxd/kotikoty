@@ -6,6 +6,7 @@ import {
   canPlace,
   computeClearGroups,
   createEmptyGrid,
+  findTapPlacement,
   getFullLines,
   resolveCelebration,
 } from '../src/core/rules';
@@ -20,6 +21,25 @@ describe('rules', () => {
     grid[0][0] = 2;
     expect(canPlace(sq, 0, 0, grid)).toBe(false);
     expect(canPlace(sq, 0, 1, grid)).toBe(true);
+  });
+
+  it('rejects occupied taps even when the piece could fit next to the cell or around it', () => {
+    const grid = createEmptyGrid();
+    grid[3][3] = 0;
+    expect(findTapPlacement([[1]], grid, 3, 3)).toBeNull();
+    expect(findTapPlacement([[1, 0], [1, 1]], grid, 3.2, 2.8)).toBeNull();
+  });
+
+  it('only accepts placements covering the tapped cell, including edges and shape gaps', () => {
+    const grid = createEmptyGrid();
+    const corner = [[0, 1], [1, 1]];
+    expect(findTapPlacement(corner, grid, 0, 0)).toBeNull();
+    expect(findTapPlacement(corner, grid, 7, 7)).toEqual({ r: 6, c: 6 });
+    expect(findTapPlacement([[1, 1]], grid, 2, 3.2)).toEqual({ r: 2, c: 3 });
+    grid[2][4] = 1;
+    expect(findTapPlacement([[1, 1]], grid, 2, 3.2)).toEqual({ r: 2, c: 2 });
+    grid[2][2] = 2;
+    expect(findTapPlacement([[1, 1]], grid, 2, 3.2)).toBeNull();
   });
 
   it('detects full row, column, and cross clear groups', () => {

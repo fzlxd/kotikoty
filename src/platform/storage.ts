@@ -346,6 +346,26 @@ export function upsertPlayerScore(
   return { leaderboard: saved, entry: getLeaderboardEntry(saved, clean) };
 }
 
+// A profile edit keeps the same playerId. Move its local row, which is keyed by name.
+export function updatePlayerProfile(
+  leaderboard: readonly LeaderboardEntry[],
+  previousName: string,
+  name: string,
+  avatar: number,
+  bestScore: number,
+  maxCombo: number,
+): { leaderboard: LeaderboardEntry[]; bestScore: number } {
+  const previous = getLeaderboardEntry(leaderboard, previousName);
+  const playerName = savePlayerName(name);
+  const playerAvatar = savePlayerAvatar(avatar);
+  const score = Math.max(bestScore, previous?.score ?? 0);
+  const combo = Math.max(maxCombo, previous?.maxCombo ?? 0);
+  const result = upsertPlayerScore(
+    leaderboard.filter((item) => item !== previous), playerName, score, combo, playerAvatar,
+  );
+  return { leaderboard: result.leaderboard, bestScore: saveBestScore(result.entry?.score ?? score) };
+}
+
 export function loadAudioSettings(): AudioSettings {
   const legacySoundEnabled = readStorageBool(STORAGE_KEYS.LEGACY_SOUND, true);
   const musicVol = clamp01(readStorageNumber(STORAGE_KEYS.MUSIC_VOL, legacySoundEnabled ? DEFAULT_MUSIC_VOL : 0));

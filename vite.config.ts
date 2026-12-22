@@ -53,6 +53,7 @@ function kotikotyReleaseManifestPlugin(version: string): Plugin {
 const BUILD_ID = ${JSON.stringify(buildId)};
 const CACHE_NAME = 'kotikoty-v' + BUILD_ID;
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};
+const STATIC_URLS = new Set(PRECACHE_URLS.map((path) => new URL(path, self.location.href).href));
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -129,7 +130,9 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(req);
+    // A module request can send Origin even when precaching did not (Vary: Origin).
+    // Only the fixed, public build assets have identical bytes for every caller.
+    const cached = await cache.match(req, { ignoreVary: STATIC_URLS.has(req.url) });
     if (cached) return cached;
     const res = await fetch(req);
     if (res && res.ok && res.status === 200) {

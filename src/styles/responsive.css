@@ -166,6 +166,33 @@
   }
 }
 
+/* Keep the start button and the heart above the runners in view on short screens. */
+@media (max-height: 480px) {
+  .loader-screen {
+    padding-top: calc(12px + var(--safe-top));
+    padding-bottom: calc(16px + var(--safe-bottom));
+  }
+  .loader-hero {
+    flex-direction: row;
+    gap: 28px;
+    padding-bottom: 36px;
+  }
+  .loader-icon-badge {
+    width: 82px;
+    height: 82px;
+    border-radius: 24px;
+  }
+  .loader-logo {
+    font-size: 32px;
+  }
+  .loader-play-btn {
+    padding: 11px 16px;
+  }
+  .name-card .modal-cat {
+    display: none;
+  }
+}
+
 /* Compact mobile landscape — side-by-side 2-column native layout */
 @media (max-height: 520px) and (orientation: landscape) {
   :root {
@@ -181,7 +208,7 @@
   .app-shell {
     max-width: min(100%, 720px);
     display: grid;
-    grid-template-columns: auto minmax(280px, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: 1fr auto auto auto 1fr;
     align-items: center;
     justify-items: center;

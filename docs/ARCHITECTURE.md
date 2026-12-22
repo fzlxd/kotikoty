@@ -1,4 +1,4 @@
-# Архитектура (`v1.4.12`)
+# Архитектура (`v1.4.13`)
 
 ## Слои модулей (TypeScript 7 + Vite 8)
 
@@ -73,9 +73,11 @@ index.html
 
 ## Управление, Haptics и стек `Escape`
 
-- Drag-and-drop (мышь + тач с подъёмом `-76px`, захватом **за всю площадь `.tray-slot`**, отложенной активацией drag после порога сдвига `6px` мышь / `8px` тач с мягким `.pressing`, магнитной доводкой `<= 0.65` клетки к ближайшей из 4 соседних позиций и `setPointerCapture` + проверкой `e.buttons === 0` против зависания при отпускании за пределами окна в Firefox) и click-to-place (с плавным `syncTraySelection()` без пересборки DOM и `invalid` SFX/вибрацией при нажатии на недоступную клетку).
+- Drag-and-drop (мышь + тач с подъёмом до `76px` в пределах свободного места под полем, захватом **за всю площадь `.tray-slot`**, отложенной активацией drag после порога сдвига `6px` мышь / `8px` тач с мягким `.pressing`, магнитной доводкой `<= 0.65` клетки к ближайшей из 4 соседних позиций и `setPointerCapture` + проверкой `e.buttons === 0` против зависания при отпускании за пределами окна в Firefox) и click-to-place (с плавным `syncTraySelection()` без пересборки DOM и `invalid` SFX/вибрацией при нажатии на недоступную клетку).
 - Блокировка `contextmenu` на `.board-frame` и `#tray`, защита от двойной отправки `submitPlayerName()` / `#play-again-btn` и очистка `trayRefillHapticTimer` в `resetGame()`.
-- `pointercancel` всегда отменяет перетаскивание без постановки фигуры.
+- `findTapPlacement` в `src/core/rules.ts` выбирает ближайшую допустимую позицию, покрывающую клетку касания. Предпросмотр и клик используют одинаковый расчёт.
+- `pointercancel` и движение мыши без нажатой кнопки отменяют перетаскивание. При обычном `pointerup` позиция уточняется по координатам отпускания.
+- `showModal` показывает одно окно и блокирует фон через `inert`. На заставке основная часть игры также недоступна с клавиатуры.
 - Защита от мультитача (`if (dragState) return`).
 - Нативная тактильная отдача через `src/platform/nativeBridge.ts` с простым переключателем **Вкл / Выкл** (`.toy-switch`, `kotikoty_haptics_enabled_v1`), анти-усталостным троттлингом `>= 28ms` и чёткими паттернами:
   - iOS / Android (Capacitor 9): `@capacitor/haptics` (`selectionChanged`, `ImpactStyle.Light/Medium/Heavy`, `NotificationType.Success/Warning/Error`);
@@ -103,11 +105,13 @@ index.html
 3. **Кеширование и атомарные деплои (`vercel.json`):**
    - `/sw.js` и `/version.json`: `Cache-Control: no-cache, no-store, must-revalidate`.
    - `/` и `/index.html`: `no-cache` (в SW — `network-first` с оффлайн-fallback на кеш).
+   - При поиске в кеше SW игнорирует `Vary` только для точных URL публичных файлов сборки из `PRECACHE_URLS`. Так модули и стили доступны офлайн, даже если сервер выставляет `Vary: Origin`.
    - Хешированные JS/CSS в `/assets/*`: `immutable` (`max-age=31536000`).
    - Нехешированные `/assets/audio/*` и `/assets/images/*`: `max-age=86400, stale-while-revalidate=604800`.
    - Vercel переключает продакшен атомарно — старые клиенты не получают битых чанков до завершения скачивания нового SW.
 4. **Реальная таблица лидеров без тестовых данных (`src/platform/storage.ts`):**
    - `loadLeaderboard()` возвращает `[]` на чистой установке и автоматически вырезает устаревшие `seeded: true` записи из прошлых версий с переподписью `kotikoty_leaderboard_v2`.
+   - `updatePlayerProfile` переносит строку при смене имени с сохранением рекорда и комбо. В интерфейсе учитывается только ответ последнего запроса к рейтингу.
    - При пустом списке `renderLeaderboardList` отображает `.lb-empty`.
    - Все тестовые фикстуры изолированы строго в `tests/`.
 5. **Готовность к мобильному OTA (`OtaAdapter`):**

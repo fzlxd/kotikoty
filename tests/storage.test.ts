@@ -19,6 +19,7 @@ import {
   savePlayerAvatar,
   savePlayerName,
   saveSfxVolume,
+  updatePlayerProfile,
   upsertPlayerScore,
 } from '../src/platform/storage';
 
@@ -141,6 +142,30 @@ describe('real-only leaderboard storage & legacy migration', () => {
 
     list = upsertPlayerScore(list, 'Тамерлан', 300, 2, 3).leaderboard;
     expect(getLeaderboardEntry(list, 'Тамерлан')?.avatar).toBe(3);
+  });
+
+  it('moves a renamed profile without losing its record, combo or identity after a restart', () => {
+    const creds = getOrCreatePlayerCredentials();
+    const list = upsertPlayerScore([], 'Снежок', 150, 3, 0).leaderboard;
+    const result = updatePlayerProfile(list, 'Снежок', 'Пушок', 2, 150, 0);
+    expect(result.bestScore).toBe(150);
+    expect(loadBestScore()).toBe(150);
+    expect(loadPlayerName()).toBe('Пушок');
+    expect(loadPlayerAvatar()).toBe(2);
+    expect(getOrCreatePlayerCredentials()).toEqual(creds);
+    expect(loadLeaderboard()).toEqual([{ name: 'Пушок', score: 150, maxCombo: 3, avatar: 2 }]);
+  });
+
+  it('merges old aliases by name while retaining unrelated records and both maxima', () => {
+    let list = upsertPlayerScore([], 'Алиса', 400, 1, 0).leaderboard;
+    list = upsertPlayerScore(list, 'Рыжик', 150, 5, 1).leaderboard;
+    list = upsertPlayerScore(list, 'Барсик', 200, 3, 2).leaderboard;
+    const result = updatePlayerProfile(list, 'Рыжик', 'барсик', 4, 150, 2);
+    expect(result.bestScore).toBe(200);
+    expect(loadLeaderboard()).toEqual([
+      { name: 'Алиса', score: 400, maxCombo: 1, avatar: 0 },
+      { name: 'барсик', score: 200, maxCombo: 5, avatar: 4 },
+    ]);
   });
 
   it('creates stable UUID v4 player credentials and clears profane stored names', () => {
