@@ -7,7 +7,7 @@ try {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
   try {
     const page = await browser.newPage({
-      viewport: { width: 320, height: 480 }, hasTouch: true, serviceWorkers: 'block',
+      viewport: { width: 320, height: 480 }, isMobile: true, hasTouch: true, serviceWorkers: 'block',
     });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -23,8 +23,11 @@ try {
     await page.locator('.cell').last().tap();
     assert.equal(await page.locator('.filled').count(), 4);
     const cdp = await page.context().newCDPSession(page);
-    const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: points.map(({ x, y }, id) => ({ id, x, y, radiusX: 1, radiusY: 1 })),
+    });
     const slot = page.locator('.tray-slot:has(.tray-piece)').first();
+    await page.evaluate(() => document.fonts.ready);
     const box = await slot.boundingBox();
     const start = { x: box.x + 4, y: box.y + box.height / 2 };
     const last = await page.locator('.cell').last().boundingBox();
@@ -38,8 +41,13 @@ try {
       assert.equal(await page.locator('.tray-piece').count(), 2);
     };
     for (const reason of ['cancel', 'second', 'blur', 'resize', 'tray']) {
+      // CDP input bypasses Playwright's hit test. Check the edge after each interruption.
+      await slot.tap({ trial: true, position: { x: 4, y: box.height / 2 } });
       await touch('touchStart', start);
-      await slot.locator('.pressing').waitFor({ state: 'attached' });
+      await slot.locator('.pressing').waitFor({ state: 'attached' }).catch(async cause => {
+        const target = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className, start);
+        throw new Error(`Touch before ${reason} missed slot at ${start.x},${start.y} (hit ${target})`, { cause });
+      });
       // Cross the drag threshold before the last sample, even if Chrome batches touch events.
       // The separate down/up case below exercises a fast release without a move.
       for (let step = 1; step <= 5; step++) {
@@ -48,15 +56,7 @@ try {
           y: start.y + (end.y - start.y) * step / 5,
         });
       }
-      await page.locator('.drag-piece').waitFor({ state: 'attached' });
-      await page.waitForSelector('.cell.will-clear').catch(async error => {
-        console.error('Missing bottom-row preview', {
-          reason, start, end, center,
-          positions: await page.locator('.drag-piece,.ghost').evaluateAll(els =>
-            els.map(el => [el.className, el.getBoundingClientRect().toJSON()])),
-        });
-        throw error;
-      });
+      await page.waitForSelector('.cell.will-clear');
       assert.equal(await page.locator('.cell.will-clear').count(), 8, reason);
       assert.equal(await page.locator('.drag-piece .will-clear').count(), 4);
       assert.equal(await page.locator('.ghost .will-clear').count(), 4);
