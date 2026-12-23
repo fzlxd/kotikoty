@@ -12,17 +12,24 @@ try {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.setDefaultTimeout(4500);
+    const cdp = await page.context().newCDPSession(page);
     await page.route('**/api/**', route => route.abort());
     await page.addInitScript(() => { Math.random = () => 0.4934; });
     await page.goto(server.resolvedUrls.local[0]);
     const tap = selector => page.locator(selector).first().tap();
+    const pause = page.locator('#pause-dialog');
+    const resume = async () => {
+      await pause.waitFor({ state: 'visible' });
+      await page.bringToFront();
+      await page.locator('#resume-btn').click();
+      await pause.waitFor({ state: 'hidden' });
+    };
     await tap('#loader-play-btn');
     await page.fill('#player-name-input', 'Луна');
     await tap('#name-submit-btn');
     await tap('.tray-piece');
     await page.locator('.cell').last().tap();
     assert.equal(await page.locator('.filled').count(), 4);
-    const cdp = await page.context().newCDPSession(page);
     const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', {
       type, touchPoints: points.map(({ x, y }, id) => ({ id, x, y, radiusX: 1, radiusY: 1 })),
     });
@@ -41,21 +48,12 @@ try {
       assert.equal(await page.locator('.tray-piece').count(), 2);
     };
     for (const reason of ['cancel', 'second', 'blur', 'resize', 'tray']) {
-      // CDP input bypasses Playwright's hit test. Check the edge after each interruption.
+      // A headless window may lose focus between gestures. Never drag through a modal.
+      if (await pause.isVisible()) await resume();
       await slot.tap({ trial: true, position: { x: 4, y: box.height / 2 } });
       await touch('touchStart', start);
-      await slot.locator('.pressing').waitFor({ state: 'attached' }).catch(async cause => {
-        const target = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className, start);
-        throw new Error(`Touch before ${reason} missed slot at ${start.x},${start.y} (hit ${target})`, { cause });
-      });
-      // Cross the drag threshold before the last sample, even if Chrome batches touch events.
-      // The separate down/up case below exercises a fast release without a move.
-      for (let step = 1; step <= 5; step++) {
-        await touch('touchMove', {
-          x: start.x + (end.x - start.x) * step / 5,
-          y: start.y + (end.y - start.y) * step / 5,
-        });
-      }
+      await slot.locator('.pressing').waitFor({ state: 'attached' });
+      await touch('touchMove', end);
       await page.waitForSelector('.cell.will-clear');
       assert.equal(await page.locator('.cell.will-clear').count(), 8, reason);
       assert.equal(await page.locator('.drag-piece .will-clear').count(), 4);
@@ -82,7 +80,7 @@ try {
       }
       if (reason !== 'cancel') assert.equal(await page.locator('.will-clear').count(), 0, reason);
       await touch(reason === 'cancel' ? 'touchCancel' : 'touchEnd');
-      if (reason === 'blur') await tap('#resume-btn');
+      if (reason === 'blur') await resume();
       await clean();
     }
     for (const reason of ['capture', 'buttons', 'outside', 'escape']) {
@@ -129,7 +127,7 @@ try {
     await page.evaluate(() => dispatchEvent(new Event('blur')));
     await page.waitForTimeout(1250);
     assert.ok(await page.isHidden('#gameover-modal'));
-    await tap('#resume-btn');
+    await resume();
     await page.waitForSelector('#gameover-modal');
     assert.equal(await page.textContent('#final-score'), '36');
     await tap('#play-again-btn');

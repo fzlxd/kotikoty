@@ -13,6 +13,7 @@ try {
     });
     page.setDefaultTimeout(5000);
     const errors = [], posts = [];
+    const cdp = await page.context().newCDPSession(page);
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/api/**', route => {
       if (route.request().method() === 'POST') posts.push(route.request().postDataJSON());
@@ -125,7 +126,6 @@ try {
       const { x, y, width, height } = await page.locator('.cell').nth(r * 8 + c).boundingBox();
       return { x: x + width / 2, y: y + height / 2 };
     };
-    const cdp = await page.context().newCDPSession(page);
     const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints});
     const slide = async (r, c, dest, cancel = false) => {
       const from = await coords(r, c);
