@@ -39,8 +39,24 @@ try {
     };
     for (const reason of ['cancel', 'second', 'blur', 'resize', 'tray']) {
       await touch('touchStart', start);
-      await touch('touchMove', end);
-      await page.waitForSelector('.cell.will-clear');
+      await slot.locator('.pressing').waitFor({ state: 'attached' });
+      // Cross the drag threshold before the last sample, even if Chrome batches touch events.
+      // The separate down/up case below exercises a fast release without a move.
+      for (let step = 1; step <= 5; step++) {
+        await touch('touchMove', {
+          x: start.x + (end.x - start.x) * step / 5,
+          y: start.y + (end.y - start.y) * step / 5,
+        });
+      }
+      await page.locator('.drag-piece').waitFor({ state: 'attached' });
+      await page.waitForSelector('.cell.will-clear').catch(async error => {
+        console.error('Missing bottom-row preview', {
+          reason, start, end, center,
+          positions: await page.locator('.drag-piece,.ghost').evaluateAll(els =>
+            els.map(el => [el.className, el.getBoundingClientRect().toJSON()])),
+        });
+        throw error;
+      });
       assert.equal(await page.locator('.cell.will-clear').count(), 8, reason);
       assert.equal(await page.locator('.drag-piece .will-clear').count(), 4);
       assert.equal(await page.locator('.ghost .will-clear').count(), 4);
