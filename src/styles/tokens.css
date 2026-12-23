@@ -27,258 +27,108 @@
 }
 
 :root {
-  --bg-1: #ffd9bf;
-  --bg-2: #f9e6f4;
-  --bg-3: #d7ceff;
-  --sky: linear-gradient(150deg, var(--bg-1), var(--bg-2) 48%, var(--bg-3));
-  --logo: #7341d9;
-  --logo-end: #475ad6;
-  --panel: linear-gradient(180deg, #fff, #f6f1ff);
-  --well: linear-gradient(180deg, #efe8ff, #e1eaff);
-  --board: linear-gradient(150deg, #ad94e8, #8e87dc 55%, #818cda);
-  --board-edge: #7367b8;
-  --empty-cell: #eeeaff;
-  --selection: #673bc9;
-  --preview: #3365bd;
-  --invalid: #ad2855;
-  --clear: #fff3ac;
-  --score: #40317e;
-  --best: #784204;
-  --combo: #5431ba;
-  --reward: linear-gradient(120deg, #944601, #a65205, #913800);
-  --accent: #5836b5;
-  --disabled-opacity: 0.42;
-  --highlight: #fff;
-  --clay-lip: #cdbde9;
-  --clay-lip-lav: #bfa9f5;
-  --clay-lip-sky: #88c6f2;
-  --clay-lip-gold: #dfaf58;
-  --action-gradient: linear-gradient(180deg, #7742cf, #4058c9);
-  --ink: #352c61;
-  --ink-muted: #564c80;
-  --shadow-soft: 0 10px 24px rgba(96, 78, 178, 0.14);
-  --board-size: min(calc(100vw - 54px - var(--safe-left) - var(--safe-right)), 52vh, 444px);
-  --board-gap: 6px;
-  --board-pad: 13px;
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
-}
-
-/* 0 — Grey British Shorthair */
-.cat-0 {
-  --cat-light: #e1edff;
-  --cat-base: #a1b8df;
-  --cat-deep: #6c79ac;
-  --cat-shadow: rgba(68, 74, 98, 0.32);
-}
-
-/* 1 — Orange Ginger Tabby */
-.cat-1 {
-  --cat-light: #ffe6ac;
-  --cat-base: #ffb35e;
-  --cat-deep: #d86c32;
-  --cat-shadow: rgba(154, 86, 36, 0.32);
-}
-
-/* 2 — Fluffy Black Cat */
-.cat-2 {
-  --cat-light: #c298e6;
-  --cat-base: #714c98;
-  --cat-deep: #432d62;
-  --cat-shadow: rgba(28, 22, 48, 0.42);
-}
-
-/* 3 — Pastel Sky-Blue Russian Blue */
-.cat-3 {
-  --cat-light: #c5fff2;
-  --cat-base: #5edacb;
-  --cat-deep: #269da7;
-  --cat-shadow: rgba(38, 103, 150, 0.28);
-}
-
-/* 4 — Pastel Lavender British Shorthair */
-.cat-4 {
-  --cat-light: #ffe1f9;
-  --cat-base: #e3a2eb;
-  --cat-deep: #ad58c6;
-  --cat-shadow: rgba(93, 62, 166, 0.3);
+  --sky: #c9e6f7;
+  --ink: #24334e;
+  --muted: #506782;
+  --paper: #f9fcff;
+  --action: #3552bf;
+  --pressed: #233986;
+  --edge: #8b5a36;
+  --print: #513420;
+  --safe-x: max(env(safe-area-inset-left), env(safe-area-inset-right));
+  --top: env(safe-area-inset-top);
+  --bottom: env(safe-area-inset-bottom);
+  --height: calc(100vh - var(--top) - var(--bottom));
+  --width: calc(100vw - 2 * var(--safe-x));
+  --board-size: min(calc(var(--width) * .92), calc(var(--height) * .515));
+  font: 800 16px/1.26 'Nunito Variable', sans-serif;
+  color: var(--ink);
+  background: var(--sky);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 @supports (height: 100dvh) {
-  :root {
-    --board-size: min(calc(100vw - 54px - var(--safe-left) - var(--safe-right)), 52dvh, 444px);
-  }
+  :root { --height: calc(100dvh - var(--top) - var(--bottom)); }
 }
 
-* {
-  box-sizing: border-box;
-  -webkit-tap-highlight-color: transparent;
-}
+.type-0 { --tile: #f35f5b; --rim: #b53839; }
+.type-1 { --tile: #3881ed; --rim: #2050a6; }
+.type-2 { --tile: #ffbf26; --rim: #ba7610; }
+.type-3 { --tile: #23bb87; --rim: #11795e; }
+.type-4 { --tile: #a16aea; --rim: #6a3ba2; }
 
-button,
-input,
-label {
-  font-family: inherit;
-  touch-action: manipulation;
+* { box-sizing: border-box; }
+html, body { overscroll-behavior: none; width: 100%; height: 100%; overflow: hidden; }
+body, h1, h2, p, ol { margin: 0; }
+html, body, button, input, label { touch-action: manipulation; }
+button, input { font: inherit; font-family: inherit; color: inherit; }
+button {
+  background: #e2edf8;
+  border: none;
+  border-radius: 14px;
+  min-height: 46px;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: transform 110ms;
 }
-
-html,
-body {
-  position: fixed;
-  inset: 0;
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  overflow: hidden;
-  overscroll-behavior: none;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-  touch-action: manipulation;
-  font-family: 'Nunito Variable', ui-rounded, system-ui, sans-serif;
-  font-synthesis: none;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-  color: var(--ink);
-  background: var(--sky);
-}
-
-@media (display-mode: standalone), (display-mode: fullscreen) {
-  html,
-  body {
-    height: 100vh;
-  }
-}
-
-.bg-orbs {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.orb {
+button:disabled { cursor: default; }
+button:enabled:active { transform: translateY(2px) scale(.97); }
+:focus-visible { outline: 3px solid #182a4e; outline-offset: 3px; }
+.hidden { display: none !important; }
+.screen, .modal {
   position: absolute;
-  border-radius: 999px;
-  opacity: 0.72;
-  animation: orbFloat 18s ease-in-out infinite alternate;
-}
-
-.orb-1 {
-  width: 460px;
-  height: 460px;
-  left: -120px;
-  top: -110px;
-  background: radial-gradient(circle, rgba(255, 190, 149, 0.74) 0%, rgba(255, 190, 149, 0.28) 42%, transparent 72%);
-}
-
-.orb-2 {
-  width: 500px;
-  height: 500px;
-  right: -140px;
-  top: 18%;
-  background: radial-gradient(circle, rgba(255, 201, 224, 0.74) 0%, rgba(255, 201, 224, 0.28) 42%, transparent 72%);
-  animation-delay: -6s;
-}
-
-.orb-3 {
-  width: 420px;
-  height: 420px;
-  left: 22%;
-  bottom: -130px;
-  background: radial-gradient(circle, rgba(180, 170, 255, 0.7) 0%, rgba(180, 170, 255, 0.24) 42%, transparent 72%);
-  animation-delay: -12s;
-}
-
-@media (prefers-reduced-motion: reduce), (pointer: coarse) {
-  .orb {
-    animation: none;
-  }
-}
-
-@keyframes orbFloat {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(20px, -16px, 0) scale(1.05); }
-}
-
-.app-shell {
-  position: relative;
-  z-index: 1;
-  height: 100%;
-  width: 100%;
-  max-width: 520px;
-  margin: 0 auto;
-  padding:
-    calc(10px + var(--safe-top))
-    calc(12px + var(--safe-right))
-    calc(12px + var(--safe-bottom))
-    calc(12px + var(--safe-left));
+  top: var(--top);
+  left: var(--safe-x);
+  width: var(--width);
+  height: var(--height);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  touch-action: none;
-  user-select: none;
 }
-
-.hidden {
-  display: none !important;
+.action {
+  color: white;
+  font-weight: 900;
+  font-size: 19px;
+  background: var(--action);
+  box-shadow: 0 4px var(--pressed);
+  margin-bottom: 4px;
 }
-
-button:focus-visible,
-input[type="range"]:focus-visible {
-  outline: 3px solid #5536bb;
-  outline-offset: 3px;
+h2 { font-size: clamp(24px, 6vw, 32px); font-weight: 900; }
+.back {
+  position: absolute;
+  left: max(4px, 2%);
+  top: max(2px, 1%);
+  background: none;
+  color: var(--muted);
+  width: 46px;
+  z-index: 3;
 }
-
-/* Extend taps into the free space around the control, without moving the icon. */
-.toy-switch,
-.mini-text-btn {
-  position: relative;
+.back::before {
+  content: '';
+  display: block;
+  width: 12px;
+  height: 12px;
+  border: solid currentColor;
+  border-width: 0 0 3px 3px;
+  transform: rotate(45deg);
 }
-
-.icon-btn::after,
-.toy-switch::after,
-.mini-text-btn::after {
+.back::after {
   content: '';
   position: absolute;
-  inset: -5px;
+  left: 16px;
+  top: calc(50% - 1.5px);
+  width: 20px;
+  background: currentColor;
+  height: 3px;
 }
-
-.hud-actions .icon-btn::after {
-  inset: -5px -2px;
+@media (hover: hover) {
+  button:enabled:hover { transform: translateY(-2px); }
+  button:enabled:active { transform: translateY(1px); }
 }
-
-.toy-switch::after {
-  inset-block: -8px;
-}
-
-.brand-title,
-.loader-logo {
-  margin: 0;
-  font: 700 clamp(38px, 10.5vw, 48px)/1.08 Fredoka, 'Nunito Variable', sans-serif;
-  padding-inline: 0.1em;
-  letter-spacing: 0.015em;
-  color: var(--logo);
-  white-space: nowrap;
-  text-shadow: -2px 0 white, 2px 0 white, 0 -2px white, 0 2px white, 0 4px #b29adf;
-}
-
-:is(.brand-title, .loader-logo) span {
-  color: var(--logo-end);
-}
-
-@supports (paint-order: stroke fill) {
-  .brand-title,
-  .loader-logo {
-    paint-order: stroke fill;
-    -webkit-text-stroke: 0.11em white;
-    text-shadow: 0 0.045em white, 0 0.11em #ac92e1, 0 0.14em #9982cd, 0 0.22em 0.28em rgba(93, 52, 147, 0.23);
-  }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }

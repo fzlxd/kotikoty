@@ -33,7 +33,7 @@ export function createTrayView({ grid, tray }: Match) {
         slot.replaceChildren(view.el);
       }
       const { el } = view;
-      const size = Math.floor(Math.min(30,
+      const size = Math.floor(Math.min(Math.max(30, rect.width * .25),
         (maxW - (piece.cols - 1) * gap) / piece.cols,
         (maxH - (piece.rows - 1) * gap) / piece.rows));
       if (view.size !== size) {

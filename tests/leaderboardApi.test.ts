@@ -32,6 +32,15 @@ describe('global leaderboard server validation logic', () => {
     expect(isValidPlayerToken('bad token with spaces '.repeat(3))).toBe(false);
   });
 
+  it('validates completed levels and their offline timestamps', () => {
+    const row = { playerId: VALID_ID, playerToken: VALID_TOKEN, name: 'Луна', avatar: 0, score: 0, maxCombo: 0 };
+    for (const level of [-1, 1.5, '2', null, 11]) expect(validateSubmitBody({ ...row, level }).ok).toBe(false);
+    for (const completedAt of [null, 0, -1, 1.5, '123']) {
+      expect(validateSubmitBody({ ...row, level: 2, completedAt }).ok).toBe(false);
+    }
+    expect(validateSubmitBody({ ...row, level: 10, completedAt: 10 }).ok).toBe(true);
+  });
+
   it('orders scores with deterministic combo tie-breaking', () => {
     expect(computeCompositeScore(500, 1)).toBeGreaterThan(computeCompositeScore(499, 200));
     expect(computeCompositeScore(500, 4)).toBeGreaterThan(computeCompositeScore(500, 2));

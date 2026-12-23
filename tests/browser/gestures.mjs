@@ -24,9 +24,7 @@ try {
       await page.locator('#resume-btn').click();
       await pause.waitFor({ state: 'hidden' });
     };
-    await tap('#loader-play-btn');
-    await page.fill('#player-name-input', 'Луна');
-    await tap('#name-submit-btn');
+    await tap('button[data-mode=classic]');
     await tap('.tray-piece');
     await page.locator('.cell').last().tap();
     assert.equal(await page.locator('.filled').count(), 4);
@@ -105,21 +103,22 @@ try {
     await page.waitForSelector('.clearing');
     await page.waitForSelector('.clearing', { state: 'detached' });
     await page.waitForFunction(() => document.querySelector('#score-value').textContent === '378');
-    assert.equal(await page.locator('.combo-pip.lit').count(), 3);
+    assert.equal(await page.textContent('#banner-layer'), '+370');
+    await tap('#settings-btn');
     await tap('#restart-btn');
     await tap('#keep-playing-btn');
-    assert.equal(await page.locator('.combo-pip.lit').count(), 3);
+    assert.equal(await page.textContent('#score-value'), '378');
     // Four 3x3 squares in the corners leave only two-cell gaps.
     await page.evaluate(() => { Math.random = () => 0.47; });
     await tap('#restart-btn');
     await tap('#confirm-restart-btn');
-    assert.equal(await page.locator('.tray-piece .cat-tile').count(), 27);
+    assert.equal(await page.locator('.tray-piece .tile').count(), 27);
     for (const index of [0, 7, 56, 63]) {
       await tap('.tray-piece');
       await page.locator('.cell').nth(index).tap();
     }
     assert.equal(await page.locator('.unplaceable').count(), 2);
-    assert.equal(await page.textContent('#no-moves'), 'Фигуры не помещаются');
+    assert.equal(await page.textContent('#banner-layer'), 'Нет ходов');
     await page.waitForFunction(() => document.querySelector('#score-value').textContent === '36');
     if (process.env.KOTIKOTY_SHOTS) {
       await page.screenshot({ path: process.env.KOTIKOTY_SHOTS + '/no-moves.png' });
@@ -129,9 +128,9 @@ try {
     assert.ok(await page.isHidden('#gameover-modal'));
     await resume();
     await page.waitForSelector('#gameover-modal');
-    assert.equal(await page.textContent('#final-score'), '36');
+    assert.match(await page.textContent('#result-text'), /Счёт 36/);
     await tap('#play-again-btn');
-    assert.equal(await page.textContent('#no-moves'), '');
+    assert.equal(await page.textContent('#banner-layer'), 'Перетащи фигуру на поле');
     assert.equal(await page.locator('.filled,.unplaceable').count(), 0);
     assert.deepEqual(errors, []);
     console.log('320x480 drag, touch interruption, capture, bottom row, fast release and restart OK');

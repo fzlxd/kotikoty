@@ -1,201 +1,59 @@
-/* Piece Tray (3D puffy clay dock — zero backdrop-filter) */
-.tray {
-  position: relative;
-  width: 100%;
-  max-width: max(328px, calc(var(--board-size) + var(--board-pad) * 2 + 4px));
-  height: clamp(108px, 16.5vh, 136px);
-  height: clamp(108px, 16.5dvh, 136px);
-  padding: 10px;
-  border-radius: 24px;
-  background: var(--panel);
-  border: 2px solid var(--highlight);
-  box-shadow: 0 5px 0 var(--clay-lip), var(--shadow-soft), inset 0 2px 0 rgba(255, 255, 255, 0.96);
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+#tray {
+  display: flex;
+  margin-top: 21%;
+  height: calc(var(--board-size) * .32);
   touch-action: none;
-  contain: layout style;
+  -webkit-touch-callout: none;
 }
-
 .tray-slot {
-  border-radius: 16px;
-  background: var(--well);
-  border: 1.5px solid rgba(255, 255, 255, 0.92);
-  box-shadow: inset 0 2px 5px rgba(102, 86, 176, 0.11);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  overflow: visible;
-  touch-action: none;
-}
-
-.tray-piece {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   display: grid;
+  place-items: center;
   cursor: grab;
-  padding: 3px;
-  border-radius: 12px;
   touch-action: none;
-  overflow: visible;
-  transition: transform 0.16s cubic-bezier(0.22, 1.32, 0.48, 1), opacity 0.16s ease, box-shadow 0.16s ease;
 }
-
-.tray-piece.tray-spawn {
-  animation: traySpawn 280ms cubic-bezier(0.22, 1.36, 0.46, 1) var(--spawn-delay, 0ms) backwards;
-}
-
-.tray-piece.tray-return {
-  animation: trayReturn 160ms cubic-bezier(0.22, 1.32, 0.48, 1) backwards;
-}
-
-@keyframes traySpawn {
-  0% { opacity: 0; transform: scale(0.58) translateY(8px); }
-  100% { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-@keyframes trayReturn {
-  0% { opacity: 0.72; transform: scale(0.9); }
-  100% { opacity: 1; transform: scale(1); }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .tray-piece:hover {
-    transform: scale(1.06);
-  }
-}
-
-.tray-piece.pressing {
-  transform: scale(0.94);
-}
-
-.tray-piece.selected {
-  transform: scale(1.09);
-  background: rgba(255, 255, 255, 0.62);
-  box-shadow: 0 0 0 2.5px var(--selection), 0 8px 20px rgba(114, 88, 212, 0.26);
-}
-
-.tray-piece.dragging {
-  animation: none;
-  transition: none;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.tray-piece.unplaceable {
-  opacity: var(--disabled-opacity);
-  filter: saturate(0.45);
-  cursor: not-allowed;
-}
-
-.tray-piece .cat-tile {
-  border-radius: 28%;
-}
-
-.tray-piece .cat-photo {
-  left: -8%;
-  top: -11%;
-  width: 116%;
-  height: 116%;
-}
-
-.piece-gap {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-/* Floating Drag & Global Soap Bubble Layers */
-#drag-layer {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 50;
-}
-
-#bubble-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 60;
-}
-
-.drag-piece {
-  position: fixed;
-  left: 0;
-  top: 0;
+.tray-piece, .drag-piece, .ghost {
   display: grid;
+  position: relative;
   pointer-events: none;
-  overflow: visible;
-  transform-origin: center center;
-  will-change: transform;
 }
-
-.drag-piece .cat-tile {
-  box-shadow:
-    inset 0 3px 5px rgba(255, 255, 255, 0.85),
-    inset 0 -4px 7px var(--cat-shadow),
-    0 12px 22px rgba(74, 58, 148, 0.34);
-  animation: dragPickIn 120ms cubic-bezier(0.22, 1.36, 0.45, 1) both;
+.tray-piece {
+  pointer-events: auto;
+  padding: 3px;
+  transition: transform .12s, opacity .12s;
+  border-radius: 9px;
 }
-
-@keyframes dragPickIn {
-  0% { transform: scale(0.84); }
-  100% { transform: scale(1); }
+.tray-piece .tile { border-width: 1px; border-radius: 17%; box-shadow: inset 0 -2px var(--rim); }
+.tray-piece.selected { outline: 3px solid var(--action); transform: translateY(-5px); }
+.unplaceable { opacity: .35; }
+.pressing { transform: scale(.96); }
+.dragging { opacity: .15; }
+.tray-spawn { animation: arrive .18s var(--spawn-delay) backwards ease-out; }
+.tray-return { animation: arrive .14s ease-out; }
+.rejected { animation: reject .24s; }
+#drag-layer { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+.drag-piece, .ghost { position: absolute; top: 0; left: 0; z-index: 1; }
+.drag-piece { opacity: .94; }
+.drag-piece.invalid .tile { outline: 2px dashed #862736; outline-offset: -4px; }
+.ghost { opacity: .53; }
+.ghost .tile { outline: 2px solid var(--ink); outline-offset: -2px; }
+.cell.will-clear .tile, .drag-piece .tile.will-clear, .ghost .tile.will-clear {
+  outline: 3px solid white;
+  outline-offset: -3px;
 }
-
-.drag-piece.invalid .cat-tile {
-  outline: 2px dashed var(--invalid);
-  opacity: 0.72;
-}
-
-.tray-slot.rejected {
-  outline: 2px dashed var(--invalid);
-  animation: rejectMove 300ms ease;
-}
-
-@keyframes rejectMove {
-  0%, 100% { transform: translateX(0); }
-  25%, 75% { transform: translateX(-3px); }
-  50% { transform: translateX(3px); }
-}
-
-#shelf-hint, [data-mode="shelves"] .tray-slot { display: none; }
-[data-mode="shelves"] #shelf-hint {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  grid-column: 1 / -1;
-  gap: 6px;
-  font-weight: 900;
-  font-size: 14px;
-  color: var(--ink-muted);
-}
-#forecast {
-  display: grid;
-  width: min(100%, 336px);
-  grid-template-columns: repeat(8, 1fr);
-  gap: var(--board-gap);
-}
-#forecast > * { aspect-ratio: 1; height: auto; }
-#forecast span { border: 2px dashed #c0b4e6; border-radius: 25%; }
-
-#no-moves:empty { display: none; }
-.app-shell:has(#no-moves:not(:empty)) ~ #bubble-canvas { visibility: hidden; }
-#no-moves:not(:empty) {
+.cell.will-clear .tile::after, .drag-piece .tile.will-clear::after {
+  content: '';
   position: absolute;
   inset: 0;
-  margin: auto;
-  width: fit-content;
-  height: fit-content;
-  padding: 7px 12px;
-  border: 2px solid white;
-  border-radius: 20px;
-  background: var(--action-gradient);
-  box-shadow: 0 3px 0 #7760bb, var(--shadow-soft);
-  color: white;
-  font-size: clamp(13px, 3.8vw, 17px);
-  font-weight: 900;
-  text-align: center;
+  border-radius: inherit;
+  background: white;
+  animation: shine .9s var(--shine-delay, 0s) infinite alternate;
+}
+@keyframes shine { from { opacity: .1; } to { opacity: .48; } }
+@keyframes arrive { from { transform: translateY(7px) scale(.86); opacity: .2; } }
+@keyframes reject {
+  25%, 75% { transform: translateX(5px); }
+  50% { transform: translateX(-5px); }
 }

@@ -606,26 +606,27 @@ describe('background audio lifecycle', () => {
     expect(contexts[0].bufferSources.some((s) => s.loop)).toBe(true);
   });
 
-  it('unlocks AudioContext on gesture during splash via prepareUnlock without starting BGM early', async () => {
-    const { bgmEl, contexts, dispatchWindowEvent } = setupAudioEnv(false, {
+  it('unlocks on level selection but waits for an active game to play music', async () => {
+    const { bgmEl, contexts } = setupAudioEnv(false, {
       initialState: 'running',
       decodeImpl: async () => makeAudioBuffer(10),
     });
+    let music = 0;
     const audio = createAudioManager({
-      getMusicVolume: () => 0.55,
+      getMusicVolume: () => music,
       getSfxVolume: () => 0.55,
       bgmAudioEl: bgmEl,
     });
     audio.setBgmRawBytes(new Uint8Array([2, 3, 4, 5]).buffer);
 
-    audio.prepareUnlock();
-    dispatchWindowEvent('click');
+    audio.unlockFromGesture();
     await flush();
     expect(contexts.length).toBe(1);
     expect(contexts[0].state).toBe('running');
     expect(contexts[0].bufferSources.some((s) => s.loop)).toBe(false);
 
-    audio.tryStartBgm();
+    music = 0.55;
+    audio.unlockFromGesture();
     await flush();
     expect(contexts[0].bufferSources.some((s) => s.loop)).toBe(true);
   });
@@ -714,7 +715,7 @@ describe('background audio lifecycle', () => {
     expect(ctx.bufferSources.some((s) => s.loop)).toBe(true);
   });
 
-  it('unlockFromGesture primes, resumes, and starts BGM from the splash «Играть» tap', async () => {
+  it('unlockFromGesture primes, resumes, and starts BGM from the classic mode tap', async () => {
     const { bgmEl, contexts } = setupAudioEnv(false, {
       initialState: 'suspended',
       decodeImpl: async () => makeAudioBuffer(10),

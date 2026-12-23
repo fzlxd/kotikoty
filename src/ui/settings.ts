@@ -17,6 +17,7 @@ const hapticsToggleBtn = document.getElementById('haptics-toggle-btn');
 const bgmAudio = document.getElementById('bgm-audio') as HTMLAudioElement | null;
 
 export function createSettings() {
+  let playing = false;
   let hapticsEnabled = loadHapticsEnabled();
 
   const nativeBridge = createNativeBridge({
@@ -29,7 +30,7 @@ export function createSettings() {
   let lastSfxVol = sfxVolume > 0 ? sfxVolume : DEFAULT_SFX_VOL;
 
   const audio = createAudioManager({
-    getMusicVolume: () => musicVolume,
+    getMusicVolume: () => playing ? musicVolume : 0,
     getSfxVolume: () => sfxVolume,
     bgmAudioEl: bgmAudio,
     isResumeRequired: () => pauseDialog.open,
@@ -37,10 +38,6 @@ export function createSettings() {
 
   function updateMuteBtnUI(btn: HTMLElement | null, muted: boolean): void {
     if (!btn) return;
-    const onIcon = btn.querySelector('.icon-on');
-    const offIcon = btn.querySelector('.icon-off');
-    if (onIcon) onIcon.classList.toggle('hidden', muted);
-    if (offIcon) offIcon.classList.toggle('hidden', !muted);
     btn.setAttribute('aria-pressed', String(muted));
     const channel = btn === musicMuteBtn ? 'музыку' : 'звуковые эффекты';
     btn.setAttribute('aria-label', `${muted ? 'Включить' : 'Выключить'} ${channel}`);
@@ -52,7 +49,6 @@ export function createSettings() {
     const pct = Math.round(musicVolume * 100);
     if (musicSlider) {
       musicSlider.value = String(pct);
-      musicSlider.style.setProperty('--fill', `${pct}%`);
     }
     if (musicPctEl) musicPctEl.textContent = `${pct}%`;
     updateMuteBtnUI(musicMuteBtn, pct === 0);
@@ -69,7 +65,6 @@ export function createSettings() {
     const pct = Math.round(sfxVolume * 100);
     if (sfxSlider) {
       sfxSlider.value = String(pct);
-      sfxSlider.style.setProperty('--fill', `${pct}%`);
     }
     if (sfxPctEl) sfxPctEl.textContent = `${pct}%`;
     updateMuteBtnUI(sfxMuteBtn, pct === 0);
@@ -123,7 +118,7 @@ export function createSettings() {
     } else {
       applySfxVolume(lastSfxVol > 0 ? lastSfxVol : DEFAULT_SFX_VOL, true);
       audio.ensureAudio();
-      audio.sfx.pick();
+      audio.sfx.uiClick();
     }
   });
 
@@ -141,5 +136,12 @@ export function createSettings() {
   applySfxVolume(sfxVolume, false);
   applyHapticsEnabled(hapticsEnabled, false);
 
-  return { audio, nativeBridge };
+  function setPlaying(active: boolean) {
+    if (playing === active) return;
+    playing = active;
+    if (active) audio.tryStartBgm();
+    else audio.pauseBgm();
+  }
+
+  return { audio, nativeBridge, setPlaying };
 }

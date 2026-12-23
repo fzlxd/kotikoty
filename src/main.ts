@@ -5,122 +5,100 @@ import './styles/modals.css';
 import './styles/loader.css';
 import './styles/responsive.css';
 
+import { ALL_CLEAR_BONUS } from './core/constants';
 import { createMatch, type Mode, type Placement } from './core/match';
 import { LEVEL_COUNT } from './core/journey';
-import { resolveCelebration } from './core/rules';
-import { createFxManager } from './engine/fx';
 import { GameTimers } from './engine/gameTimers';
 import { runSplashPreloader } from './engine/preloader';
 import { loadPlayer } from './platform/player';
 import { applyUserResetEpochIfNeeded, localProgress, localRuns } from './platform/storage';
-import { createCelebrations } from './ui/board/celebrations';
 import { bindBoardInput } from './ui/board/input';
-import { bindShelves } from './ui/board/shelves';
 import { createBoardView } from './ui/board/view';
 import { bindDialogs } from './ui/dialogs/controller';
 import { createRanking } from './ui/dialogs/ranking';
-import { appShell, boardEl, loaderScreen, pauseDialog, settingsUpdateBtn, traySlotEls } from './ui/elements';
+import { appShell, loaderScreen, pauseDialog, settingsUpdateBtn, traySlotEls } from './ui/elements';
 import { bindLifecycle } from './ui/lifecycle';
-import { createScoreView } from './ui/score';
+import { showScore } from './ui/score';
 import { createSettings } from './ui/settings';
 import { setupUpdates } from './ui/updates';
 
 applyUserResetEpochIfNeeded();
 const player = loadPlayer();
 const match = createMatch();
-const gameTimers = new GameTimers();
-const { audio, nativeBridge } = createSettings();
-const records = { sprint: localProgress('sprint'), journey: localProgress('journey'), shelves: localProgress('shelves') };
-const stage = localProgress('stage');
+const timers = new GameTimers();
+const { audio, nativeBridge, setPlaying } = createSettings();
+const stage = localProgress();
 const runs = localRuns();
-const best = () => match.mode === 'classic' ? player.best : records[match.mode].value;
-const score = createScoreView(match, best, gameTimers);
 const board = createBoardView(match);
-const shelves = bindShelves(match, board, audio, nativeBridge, advanceShelf);
-const input = bindBoardInput(match, board, audio, nativeBridge, placePiece, (): void => {
-  shelves.cancel();
-  fx.resize();
-});
-function deselect() {
-  shelves.cancel();
-  input.deselect();
-}
-const isSplashBlocking = () => Boolean(loaderScreen
-  && !loaderScreen.classList.contains('hidden') && !loaderScreen.classList.contains('done'));
-const fx = createFxManager({
-  boardEl,
-  fxCanvas: document.getElementById('fx-canvas') as HTMLCanvasElement,
-  bubbleCanvas: document.getElementById('bubble-canvas') as HTMLCanvasElement | null,
-  isInputBlocked: () => isSplashBlocking() || pauseDialog.open || appShell.inert,
-  isDragging: () => input.dragging || shelves.dragging,
-});
+const input = bindBoardInput(match, board, audio, nativeBridge, placePiece);
+const menu = document.getElementById('main-menu')!;
+const levels = document.getElementById('level-select')!;
+const game = document.getElementById('game')!;
+const inGame = () => !game.classList.contains('hidden');
 const appUpdater = setupUpdates(nativeBridge.isNative, () =>
-  match.mode === 'classic' && !pauseDialog.open && !input.busy && match.canPlay && match.stats.totalScore === 0
-  && (isSplashBlocking() || !appShell.inert));
-const ranking = createRanking(player, match, nativeBridge.isNative);
+  !pauseDialog.open && !appShell.inert && !input.busy && (!inGame() || (!match.started && match.canPlay)));
+const ranking = createRanking(player, match, nativeBridge.isNative, stage);
 const dialogs = bindDialogs({
-  player, match, audio, fx, nativeBridge, appUpdater, ranking, isSplashBlocking,
-  syncScore: score.syncScore, deselect, timers: gameTimers, play: restart, completed: () => stage.value,
-  escape() { shelves.cancel(); input.escape(); },
+  player, match, audio, nativeBridge, appUpdater, ranking, timers, deselect: input.deselect,
+  setPlaying: value => setPlaying(inGame() && value),
+  menu: () => navigate(menu),
+  restart: () => play(match.mode, match.goal?.level, true),
+  escape() {
+    if (inGame()) input.escape();
+    else if (!levels.classList.contains('hidden')) navigate(menu);
+  },
 });
-const celebrations = createCelebrations(match, board, fx, gameTimers);
-const startFromGesture = bindLifecycle(audio, fx, gameTimers, () => { shelves.cancel(); input.cancel(); }, () => {
-  score.syncScore();
-  if (deadline) saveRun();
-});
+bindLifecycle(audio, timers, input.cancel, inGame);
 
-let deadline = 0;
+let clearing: Placement | null = null;
 
-function tick(): void {
-  if (match.gameOver) return;
-  const left = Math.max(0, deadline - gameTimers.now());
-  const seconds = Math.ceil(left / 1000);
-  score.countdown(seconds);
-  if (seconds) gameTimers.schedule(tick, left - (seconds - 1) * 1000);
-  else {
-    deselect();
-    match.expire();
-    if (match.gameOver) finish();
-  }
-}
-
-let beatBest = false;
-let singleWordIdx = 0;
-
-function saveRun(): void {
-  const run = match.checkpoint(deadline ? Math.max(1, Math.ceil(deadline - gameTimers.now())) : 0, beatBest);
-  if (run) runs.save(run.mode, run.level, run);
-}
-
-function commitPoints(suppressBanner: boolean, clear?: Placement): void {
-  const { totalScore, maxCombo } = match.stats;
-  const previousBest = best();
-  const newBest = totalScore > previousBest;
-  if (newBest) {
-    const announce = !beatBest && best() > 0;
-    beatBest = true;
-    if (match.mode === 'classic') {
-      player.record(totalScore, maxCombo);
-      void ranking.sync();
-    } else records[match.mode].save(totalScore);
-    if (announce) {
-      audio.sfx.newBest();
-      nativeBridge.hapticNewRecord();
-      celebrations.newRecord(suppressBanner);
+function navigate(screen: HTMLElement) {
+  // A clear already accepted before opening settings must still be committed exactly once.
+  if (clearing) settle(clearing);
+  input.deselect();
+  timers.clear();
+  for (const page of [game, levels, menu]) page.classList.toggle('hidden', page !== screen);
+  dialogs.reset();
+  if (screen === menu) audio.suspendForBackground();
+  if (screen === levels) {
+    const stages = document.getElementById('stages')!;
+    stages.replaceChildren();
+    for (let level = 1; level <= LEVEL_COUNT; level++) {
+      const button = document.createElement('button');
+      button.dataset.level = String(level);
+      button.textContent = String(level);
+      button.disabled = level > stage.value + 1;
+      const done = level <= stage.value;
+      button.classList.toggle('complete', done);
+      if (level === stage.value + 1) button.setAttribute('aria-current', 'step');
+      button.setAttribute('aria-label', 'Уровень ' + level + (done ? ', пройден' : button.disabled ? ', закрыт' : ', текущий'));
+      button.onclick = () => play('journey', level);
+      stages.append(button);
     }
   }
-  score.bump(newBest, previousBest, clear);
 }
 
-function placePiece(slot: number, row: number, col: number): void {
+function play(mode: Mode, level = 1, restart = false) {
+  if (appUpdater.isUpdateReady()) {
+    void appUpdater.applyUpdate();
+    return;
+  }
+  if (clearing) settle(clearing);
+  if (restart) runs.save(mode, level, null);
+  match.reset(mode, level, runs.load(mode, level));
+  game.dataset.mode = mode;
+  document.getElementById('level-back')!.classList.toggle('hidden', mode === 'classic');
+  navigate(game);
+  audio.unlockFromGesture();
+  board.reset();
+  input.renderTray();
+  showScore(match, player.best);
+}
+
+function placePiece(slot: number, row: number, col: number) {
   input.deselect();
-  if (deadline && gameTimers.now() >= deadline) return tick();
   const move = match.place(slot, row, col);
   if (!move) return;
-  if (match.mode === 'sprint' && !deadline) {
-    deadline = gameTimers.now() + 300_000;
-    tick();
-  }
   traySlotEls[slot].replaceChildren();
   for (const { r, c } of move.cells) {
     board.renderCell(r, c);
@@ -129,144 +107,70 @@ function placePiece(slot: number, row: number, col: number): void {
   audio.sfx.place();
   if (!move.lines) {
     nativeBridge.hapticPlace();
-    commitPoints(false);
     settle(move);
     return;
   }
-  clearLines(move);
-}
-
-function advanceShelf(): void {
-  if (!match.combo) score.syncScore();
-  const phase = match.advanceShelf();
-  if (!phase) {
-    if (match.gameOver) finish();
-    else saveRun();
-    return;
-  }
-  if (phase.clear) return clearLines(phase.clear);
-  shelves.render(phase);
-  gameTimers.schedule(advanceShelf, 205);
-}
-
-function clearLines(move: Placement): void {
-  const celebration = resolveCelebration({ linesCleared: move.lines, combo: match.combo, singleWordIdx });
-  if (move.lines === 1 && match.combo === 1) singleWordIdx++;
-  commitPoints(Boolean(celebration.banner), move);
+  clearing = move;
   nativeBridge.hapticClear(move.lines, match.combo);
-  const delay = celebrations.clear(move, match.combo, celebration);
   audio.sfx.clear(move.lines, match.combo);
-  gameTimers.schedule(() => settle(move), delay);
+  for (const group of move.groups) {
+    for (const { r, c } of group.cells) board.cellEls[r][c].classList.add('clearing');
+  }
+  timers.schedule(() => settle(move), 320);
 }
 
-function settle(move: Placement): void {
+function settle(move: Placement) {
   const result = match.settle(move);
   if (!result) return;
+  clearing = null;
   for (const group of move.groups) {
     for (const { r, c } of group.cells) board.finishClear(r, c);
   }
-  if (result.allClear) {
-    commitPoints(true);
-    audio.sfx.allClear();
-    nativeBridge.hapticAllClear();
-    celebrations.allClear();
-  }
-  if (match.mode === 'shelves') return advanceShelf();
-  score.progress();
-  if (result.refilled) {
-    audio.sfx.trayRefill();
-    gameTimers.schedule(() => nativeBridge.hapticTrayRefill(), 65);
-  }
-  input.renderTray();
-  if (match.gameOver) finish();
-  else saveRun();
-}
-
-function finish(): void {
-  runs.save(match.mode, match.goal?.level ?? 0, null);
-  appShell.inert = true;
-  score.finish(beatBest);
-  if (match.mode === 'classic') {
-    player.record(match.stats.totalScore, match.stats.maxCombo);
-    void ranking.sync({ forceSubmit: true });
-  }
-  if (match.goal && match.won()) {
-    stage.save(Math.max(stage.value, match.goal.level));
-    audio.sfx.newBest();
-    nativeBridge.hapticNewRecord();
+  if (result.allClear) nativeBridge.hapticAllClear();
+  if (result.refilled) timers.schedule(() => nativeBridge.hapticTrayRefill(), 65);
+  if (match.goal) {
+    if (match.won() && match.goal.level > stage.value) stage.save(match.goal.level);
+    runs.save('journey', match.goal.level, match.checkpoint());
   } else {
-    audio.sfx.gameOver();
-    nativeBridge.hapticGameOver();
+    const { totalScore, maxCombo } = match.stats;
+    const record = totalScore > player.best;
+    if (record || move.lines || match.gameOver) {
+      player.record(totalScore, maxCombo);
+      if (!match.gameOver) void ranking.sync();
+    }
   }
-  gameTimers.schedule(dialogs.finish, match.won() ? 650 : match.expired ? 260 : 1150);
-}
-
-function restart(mode: Mode = match.mode, level = match.goal?.level ?? 1): void {
-  if (pauseDialog.open || isSplashBlocking() || !player.name) return;
-  audio.ensureAudio();
-  audio.sfx.uiClick();
-  nativeBridge.hapticUiTap();
-  if (appUpdater.isUpdateReady()) {
-    void appUpdater.applyUpdate();
-    return;
-  }
-  if (match.mode === 'classic' && match.rankedCombo > 0) player.record(player.best, match.rankedCombo);
-  if (mode !== 'journey') level = 0;
-  if (mode === match.mode && level === (match.goal?.level ?? 0)) runs.save(mode, level, null);
-  else if (deadline) saveRun();
-  const saved = runs.load(mode, level);
-  gameTimers.clear();
-  deselect();
-  deadline = 0;
-  match.reset(mode, level, saved);
-  beatBest = match.started && !!saved?.beatBest;
-  singleWordIdx = 0;
-  if (mode === 'shelves') shelves.render();
-  else board.reset();
-  celebrations.reset();
-  dialogs.reset();
-  score.reset();
   input.renderTray();
-  if (mode === 'sprint' && match.started && saved) {
-    deadline = gameTimers.now() + saved.remaining;
-    tick();
-  }
+  const bonus = move.points - move.cells.length + (result.allClear ? ALL_CLEAR_BONUS : 0);
+  showScore(match, player.best, bonus);
+  if (!match.gameOver) return;
+  appShell.inert = true;
+  setPlaying(false);
+  ranking.result();
+  if (match.won()) nativeBridge.hapticNewRecord();
+  else nativeBridge.hapticGameOver();
+  timers.schedule(dialogs.finish, match.won() ? 650 : 1000);
 }
 
-document.getElementById('play-again-btn')!.addEventListener('click', () => {
-  if (match.gameOver) restart(match.mode, match.goal && match.won()
-    ? match.goal.level % LEVEL_COUNT + 1 : match.goal?.level);
-});
-settingsUpdateBtn?.addEventListener('click', () => {
-  audio.ensureAudio();
-  audio.sfx.uiClick();
-  nativeBridge.hapticUiTap();
-  void appUpdater.applyUpdate();
-});
+menu.querySelector<HTMLElement>('[data-mode=journey]')!.onclick = () => {
+  audio.unlockFromGesture();
+  navigate(levels);
+};
+menu.querySelector<HTMLElement>('[data-mode=classic]')!.onclick = () => play('classic');
+document.getElementById('menu-back')!.onclick = () => navigate(menu);
+document.getElementById('level-back')!.onclick = () => navigate(levels);
+document.getElementById('play-again-btn')!.onclick = () => {
+  if (match.won() && match.goal) {
+    if (match.goal.level === LEVEL_COUNT) navigate(levels);
+    else play('journey', match.goal.level + 1);
+  } else play(match.mode, match.goal?.level);
+};
+settingsUpdateBtn.onclick = () => { void appUpdater.applyUpdate(); };
 
 void nativeBridge.initNativeChrome();
 if (stage.value > LEVEL_COUNT) stage.save(0);
-score.reset();
-audio.prepareUnlock();
-runSplashPreloader({
-  loaderScreen,
-  loaderTrackWrap: document.getElementById('loader-track-wrap'),
-  loaderFillLeft: document.getElementById('loader-fill-left'),
-  loaderFillRight: document.getElementById('loader-fill-right'),
-  loaderStatusEl: document.getElementById('loader-status'),
-  loaderPctEl: document.getElementById('loader-pct'),
-  playBtn: document.getElementById('loader-play-btn'),
-  onBgmBytes: (buf) => audio.setBgmRawBytes(buf),
-  onPlaceSfxBytes: (buf) => audio.setPlaceSfxRawBytes(buf),
-  onReady: () => {
-    void nativeBridge.hideNativeSplash();
-    fx.resize();
-    input.renderTray();
-    appUpdater.start();
-  },
-  onStart: () => {
-    startFromGesture();
-    nativeBridge.hapticUiTap();
-  },
-  onHidden: dialogs.start,
+void runSplashPreloader(audio, document.querySelector<HTMLProgressElement>('#load-progress')!).then(() => {
+  loaderScreen.classList.add('hidden');
+  navigate(menu);
+  void nativeBridge.hideNativeSplash();
+  appUpdater.start();
 });

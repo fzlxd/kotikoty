@@ -27,18 +27,6 @@ describe('match transitions', () => {
     expect(m.combo).toBe(0);
   });
 
-  it('distinguishes a first accepted slide from a rejected one even at zero points', () => {
-    const m = fixedMatch();
-    m.reset('shelves');
-    expect(m.slide(7, 0, 1)).toBe(false);
-    expect(m.started).toBe(false);
-    expect(m.slide(7, 2, 1)).toBe(true);
-    expect(m.started).toBe(true);
-    expect(m.stats.totalScore).toBe(0);
-    m.reset();
-    expect(m.started).toBe(false);
-  });
-
   it('rejects invalid coordinates, overlaps and repeat input without changing the score', () => {
     const m = fixedMatch();
     for (const n of [NaN, Infinity, -1, 0.5, 9]) {

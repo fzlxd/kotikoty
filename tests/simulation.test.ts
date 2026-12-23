@@ -5,86 +5,47 @@ import { SHAPES } from '../src/core/constants';
 import { LEVEL_COUNT } from '../src/core/journey';
 import { createMatch } from '../src/core/match';
 import { canPlace, getBoardOccupancy } from '../src/core/rules';
-import { dropFamilies, family } from '../src/core/shelves';
 
 const runs = Number(process.env.SIMULATION_RUNS ?? 10);
 
-it('plays all additional modes with reproducible moves, checking saves, gravity and ranking', () => {
+it('simulates collection and restores each active level', () => {
   let seed = 937;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const rng = vi.spyOn(Math, 'random').mockImplementation(random);
-  let wins = 0, cascades = 0, rises = 0, timeouts = 0;
+  const wins = Array<number>(LEVEL_COUNT).fill(0);
   try {
     const m = createMatch();
     for (let game = 0; game < runs; game++) {
-      for (const mode of ['journey', 'sprint', 'shelves'] as const) {
-        const level = mode === 'journey' ? game % LEVEL_COUNT + 1 : 0;
-        m.reset(mode, level);
-        const limit = 1 + game % 35;
-        for (let turn = 1; !m.gameOver; turn++) {
-          assert.ok(turn < 1000);
-          const choices: [number, number, number][] = [];
-          if (mode === 'shelves') {
-            m.grid.forEach((row, r) => row.forEach((v, c) => {
-              if (v === null || row[c - 1] === v) return;
-              const { min, max } = family(row, c);
-              for (let d = min; d <= max; d++) if (d) choices.push([r,c,d]);
-            }));
-            assert.ok(choices.length);
-            assert.ok(m.slide(...choices[Math.floor(random() * choices.length)]));
-            let forecast = m.forecast;
-            let phases = 0;
-            let raised = false, emptied = false;
-            for (let phase = m.advanceShelf(); phase; phase = m.advanceShelf()) {
-              assert.ok(++phases < 50);
-              if (phase.clear) {
-                if (m.combo > 1) cascades++;
-                emptied = !!m.settle(phase.clear)?.allClear;
-              }
-              if (phase.rise) {
-                assert.ok(!raised || emptied);
-                raised = true;
-                emptied = false;
-                rises++;
-                assert.equal(m.grid[7], forecast);
-                forecast = m.forecast;
-              }
-            }
-            assert.equal(dropFamilies(m.grid).length, 0);
-            assert.ok(m.grid.every(row => row.includes(null)));
-          } else {
-            m.tray.forEach((piece, i) => {
-              if (!piece) return;
-              for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-                if (canPlace(piece.matrix, r, c, m.grid)) choices.push([i, r, c]);
-              }
-            });
-            assert.ok(choices.length);
-            const move = m.place(...choices[Math.floor(random() * choices.length)])!;
-            const cat = m.goal?.cat;
-            const gems = move.groups.flatMap(g => g.cells).filter(({r,c}) => m.grid[r][c] === cat).length;
-            const prev = m.goal?.progress ?? 0;
-            if (mode === 'sprint' && turn === limit) { m.expire(); timeouts++; }
-            m.settle(move);
-            if (m.goal) {
-              const raw = cat === null ? m.stats.totalScore : prev + gems;
-              assert.equal(m.goal.progress, Math.min(m.goal.target, raw));
-              if (m.won()) wins++;
-            }
+      const level = game % LEVEL_COUNT + 1;
+      m.reset('journey', level);
+      for (let turn = 1; !m.gameOver; turn++) {
+        assert.ok(turn < 1000);
+        const choices: [number, number, number][] = [];
+        m.tray.forEach((piece, i) => {
+          if (!piece) return;
+          for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+            if (canPlace(piece.matrix, r, c, m.grid)) choices.push([i, r, c]);
           }
-          assert.equal(m.rankedCombo, 0);
-          if (turn === 3 && !m.gameOver) {
-            const left = mode === 'sprint' ? 200000 : 0;
-            const save = m.checkpoint(left, false);
-            assert.ok(save);
-            m.reset(mode, level, save);
-            assert.deepEqual(m.checkpoint(left, false), save);
-          }
+        });
+        assert.ok(choices.length);
+        const move = m.place(...choices[Math.floor(random() * choices.length)])!;
+        const cleared = move.groups.flatMap(g => g.cells.map(({ r, c }) => m.grid[r][c]));
+        const expected = m.goal!.goals.map(g =>
+          Math.min(g.target, g.progress + cleared.filter(color => color === g.color).length));
+        m.settle(move);
+        assert.deepEqual(m.goal!.goals.map(g => g.progress), expected);
+        assert.equal(m.rankedCombo, 0);
+        if (turn === 3 && !m.gameOver) {
+          const save = m.checkpoint();
+          assert.ok(save);
+          m.reset('journey', level, save);
+          assert.deepEqual(m.checkpoint(), save);
         }
-        assert.equal(m.checkpoint(0, false), null);
       }
+      if (m.won()) wins[level - 1]++;
+      assert.equal(m.checkpoint(), null);
     }
-    if (runs >= 100) console.info(JSON.stringify({ runsPerExtraMode: runs, wins, timeouts, cascades, rises }));
+    if (runs >= 100) console.info(JSON.stringify({ runs, wins }));
   } finally { rng.mockRestore(); }
 }, 180_000);
 

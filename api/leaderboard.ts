@@ -1,14 +1,12 @@
-import { PUBLIC_API_ORIGIN, TOP_LIMIT } from '../src/core/leaderboard.js';
+import { PUBLIC_API_ORIGIN } from '../src/core/leaderboard.js';
 import { Redis } from '@upstash/redis';
 import { metric } from '@vercel/functions';
 import {
   hashSecret,
   isValidPlayerId,
-  toPublicEntry,
   validateSubmitBody,
-  type PublicLeaderboardEntry,
 } from './_leaderboardLogic.js';
-import { parseStoredProfile, PROFILES_KEY, saveRecord, ZSET_KEY } from './_leaderboardStore.js';
+import { readSnapshot, saveRecord } from './_leaderboardStore.js';
 
 const MAX_BODY_BYTES = 4096;
 const RATE_WINDOW_SEC = 60;
@@ -79,51 +77,6 @@ async function isRateLimited(redis: Redis, request: Request, method: 'GET' | 'PO
   return count > limit;
 }
 
-interface SnapshotPayload {
-  top: PublicLeaderboardEntry[];
-  playerRank: number | null;
-  playerEntry: PublicLeaderboardEntry | null;
-  totalPlayers: number;
-}
-
-async function readSnapshot(redis: Redis, playerId: string | null): Promise<SnapshotPayload> {
-  const [topIdsRaw, totalPlayers] = await Promise.all([
-    redis.zrange<string[]>(ZSET_KEY, 0, TOP_LIMIT - 1, { rev: true }),
-    redis.zcard(ZSET_KEY),
-  ]);
-  const topIds = Array.isArray(topIdsRaw) ? topIdsRaw.filter((id): id is string => typeof id === 'string') : [];
-
-  let top: PublicLeaderboardEntry[] = [];
-  if (topIds.length > 0) {
-    const profileMap = await redis.hmget<Record<string, unknown>>(PROFILES_KEY, ...topIds);
-    top = topIds
-      .map((id) => parseStoredProfile(profileMap ? profileMap[id] : null))
-      .filter((profile) => profile !== null)
-      .map(toPublicEntry);
-  }
-
-  let playerRank: number | null = null;
-  let playerEntry: PublicLeaderboardEntry | null = null;
-  if (playerId) {
-    const [rankZeroBased, rawProfile] = await Promise.all([
-      redis.zrevrank(ZSET_KEY, playerId),
-      redis.hget<unknown>(PROFILES_KEY, playerId),
-    ]);
-    const parsed = parseStoredProfile(rawProfile);
-    if (typeof rankZeroBased === 'number' && parsed) {
-      playerRank = rankZeroBased + 1;
-      playerEntry = toPublicEntry(parsed);
-    }
-  }
-
-  return {
-    top,
-    playerRank,
-    playerEntry,
-    totalPlayers: typeof totalPlayers === 'number' ? totalPlayers : top.length,
-  };
-}
-
 export async function OPTIONS(request: Request): Promise<Response> {
   return new Response(null, {
     status: 204,
@@ -149,7 +102,7 @@ export async function GET(request: Request): Promise<Response> {
     const rawPlayerId = reqUrl.searchParams.get('playerId');
     const playerId = rawPlayerId && isValidPlayerId(rawPlayerId) ? rawPlayerId.toLowerCase() : null;
 
-    const snapshot = await readSnapshot(redis, playerId);
+    const snapshot = await readSnapshot(redis, playerId, reqUrl.searchParams.get('mode') === 'journey');
     metric('leaderboard.read', 1, { outcome: 'success' });
     return jsonResponse(request, snapshot, 200);
   } catch {
@@ -222,7 +175,7 @@ export async function POST(request: Request): Promise<Response> {
       metric('leaderboard.submit', 1, { outcome: 'forbidden' });
       return jsonResponse(request, { error: 'Player token mismatch' }, 403);
     }
-    const snapshot = await readSnapshot(redis, validated.value.playerId);
+    const snapshot = await readSnapshot(redis, validated.value.playerId, new URL(request.url).searchParams.get('mode') === 'journey');
     if (result === 'ignored_zero') {
       metric('leaderboard.submit', 1, { outcome: 'ignored_zero' });
       return jsonResponse(request, { ...snapshot, accepted: false }, 200);

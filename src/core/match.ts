@@ -1,25 +1,21 @@
 import type { ClearGroup, Grid, GridCoord, RunStats, TrayPiece } from '../types/game';
 import { generateBalancedTray } from './balance';
-import { CAT_PALETTES, COMBO_GRACE_MOVES, GRID_SIZE, SHAPES } from './constants';
+import { TILE_NAMES, COMBO_GRACE_MOVES, GRID_SIZE, SHAPES } from './constants';
 import { LEVEL_COUNT, startLevel } from './journey';
-import { dropFamilies, nextShelf, slideFamily } from './shelves';
 import { createRunLedger, isValidScoreNumber } from './integrity';
 import { canFitAnywhere, canPlace, computeClearGroups, createEmptyGrid, getFullLines } from './rules';
 
-export type Mode = 'classic' | 'journey' | 'sprint' | 'shelves';
+export type Mode = 'classic' | 'journey';
 
 export interface Checkpoint {
   mode: Exclude<Mode, 'classic'>;
   level: number;
   grid: Grid;
   hand: ([number, number] | null)[];
-  forecast: Grid[number];
   stats: RunStats;
-  progress: number;
+  progress: number[];
   combo: number;
   grace: number;
-  remaining: number;
-  beatBest: boolean;
 }
 
 export interface Placement {
@@ -44,59 +40,56 @@ export function createMatch(deal = generateBalancedTray) {
   let started = false;
   let mode: Mode = 'classic';
   let goal: ReturnType<typeof startLevel> | null = null;
-  let expired = false;
-  let sliding = false;
-  let canRise = false;
-  let forecast: typeof grid[number] = [];
 
   function won() {
-    return goal !== null && goal.progress >= goal.target;
+    return !!goal && goal.goals.every(item => item.progress === item.target);
   }
 
   function refill(): void {
     const pieces = deal({ grid, score: ledger.getStats().totalScore, makePieceId: () => nextId++ });
-    if (goal?.cat != null && !pieces.some(piece => piece.color === goal?.cat)) {
-      pieces[0].color = goal.cat;
+    // Preserve the shape balance and distinct colours while offering every unfinished target.
+    const needed = goal?.goals.filter(g => g.progress < g.target).map(g => g.color) ?? [];
+    for (const color of needed) {
+      if (pieces.some(p => p.color === color)) continue;
+      const spare = pieces.find(p => !needed.includes(p.color));
+      if (spare) spare.color = color;
     }
     tray.splice(0, tray.length, ...pieces);
   }
 
-  function checkpoint(remaining: number, beatBest: boolean): Checkpoint | null {
-    if (mode === 'classic' || !started || gameOver || pending || sliding) return null;
+  function checkpoint(): Checkpoint | null {
+    if (!goal || !started || gameOver || pending) return null;
     return {
-      mode, level: goal?.level ?? 0, grid: grid.map(row => row.slice()), stats: ledger.getStats(),
+      mode: 'journey', level: goal.level, grid: grid.map(row => row.slice()), stats: ledger.getStats(),
       hand: tray.map(p => p && [SHAPES.findIndex(s => s.matrix === p.matrix), p.color]),
-      forecast: forecast.slice(), progress: goal?.progress ?? 0, combo, grace, remaining, beatBest,
+      progress: goal.goals.map(g => g.progress), combo, grace,
     };
   }
 
   function restore(save: Checkpoint): boolean {
-    if (mode === 'classic' || save.mode !== mode || save.level !== (goal?.level ?? 0)) return false;
-    const { grid: cells, stats, hand } = save;
-    const validColor = (v: number) => Number.isInteger(v) && !!CAT_PALETTES[v];
+    if (!goal || save.mode !== mode || save.level !== goal.level) return false;
+    const { grid: cells, stats, hand, progress } = save;
+    const validColor = (v: number) => Number.isInteger(v) && !!TILE_NAMES[v];
     const validRow = (row: Grid[number]) => Array.isArray(row) && row.length === GRID_SIZE
       && row.every(v => v === null || validColor(v));
     if (!Array.isArray(cells) || cells.length !== GRID_SIZE || !cells.every(validRow)
       || !stats || ![stats.totalScore, stats.placedCells, stats.linesCleared, stats.allClears, stats.maxCombo,
-        save.combo, save.grace, save.progress, save.remaining].every(isValidScoreNumber)
-      || save.grace > COMBO_GRACE_MOVES || save.combo > stats.maxCombo || (goal && save.progress >= goal.target)
-      || !Array.isArray(hand) || typeof save.beatBest !== 'boolean'
-      || (mode === 'sprint' && (!save.remaining || save.remaining > 300_000))) return false;
-    if (mode === 'shelves') {
-      if (hand.length || !validRow(save.forecast) || !save.forecast.includes(null)) return false;
-      forecast = save.forecast.slice();
-    } else {
-      if (hand.length !== 3 || !hand.every(p => p === null || (Array.isArray(p) && Number.isInteger(p[0])
+        save.combo, save.grace].every(isValidScoreNumber)
+      || save.grace > COMBO_GRACE_MOVES || save.combo > stats.maxCombo
+      || !Array.isArray(progress) || progress.length !== goal.goals.length
+      || goal.goals.some((g, i) => !isValidScoreNumber(progress[i]) || progress[i] > g.target)
+      || goal.goals.every((g, i) => progress[i] === g.target)
+      || !Array.isArray(hand) || hand.length !== 3
+      || !hand.every(p => p === null || (Array.isArray(p) && Number.isInteger(p[0])
         && SHAPES[p[0]] && validColor(p[1]))) || !hand.some(p => p && canFitAnywhere(SHAPES[p[0]].matrix, cells))) return false;
-      for (const piece of hand) {
-        if (!piece) { tray.push(null); continue; }
-        const { matrix } = SHAPES[piece[0]];
-        tray.push({ id: nextId++, matrix, color: piece[1], rows: matrix.length, cols: matrix[0].length });
-      }
+    for (const piece of hand) {
+      if (!piece) { tray.push(null); continue; }
+      const { matrix } = SHAPES[piece[0]];
+      tray.push({ id: nextId++, matrix, color: piece[1], rows: matrix.length, cols: matrix[0].length });
     }
     cells.forEach((row, i) => { grid[i] = row.slice(); });
     ledger.reset(stats);
-    if (goal) goal.progress = save.progress;
+    goal.goals.forEach((g, i) => { g.progress = progress[i]; });
     combo = save.combo;
     grace = save.grace;
     started = true;
@@ -107,23 +100,16 @@ export function createMatch(deal = generateBalancedTray) {
     for (const row of grid) row.fill(null);
     ledger.reset();
     combo = grace = 0;
-    started = gameOver = expired = sliding = canRise = false;
+    started = gameOver = false;
     pending = null;
     mode = nextMode;
     tray.length = 0;
-    forecast = [];
     goal = mode === 'journey' ? startLevel(grid, Number.isInteger(level) && level > 0 && level <= LEVEL_COUNT ? level : 1) : null;
-    if (save && restore(save)) return;
-    if (mode === 'shelves') {
-      grid[7] = [1, 1, 2, null, null, 3, 4, 4];
-      grid[6] = [0, null, 4, 4, null, null, 1, 1];
-      grid[5][0] = 3;
-      forecast = nextShelf();
-    } else refill();
+    if (!save || !restore(save)) refill();
   }
 
   function place(slot: number, row: number, col: number): Placement | null {
-    if (mode === 'shelves' || pending || gameOver || !Number.isInteger(slot)) return null;
+    if (pending || gameOver || !Number.isInteger(slot)) return null;
     const piece = tray[slot];
     if (!piece || !canPlace(piece.matrix, row, col, grid)) return null;
 
@@ -155,73 +141,33 @@ export function createMatch(deal = generateBalancedTray) {
     if (move !== pending) return null;
     for (const group of move.groups) {
       for (const { r, c } of group.cells) {
-        if (goal && goal.cat !== null && goal.cat === grid[r][c]) goal.progress++;
+        const item = goal?.goals.find(g => g.color === grid[r][c]);
+        if (item && item.progress < item.target) item.progress++;
         grid[r][c] = null;
       }
     }
     const allClear = move.lines > 0 && grid.every((row) => row.every((cell) => cell === null));
     if (allClear) ledger.recordAllClear();
-    if (goal) goal.progress = Math.min(goal.target, goal.cat === null ? ledger.getStats().totalScore : goal.progress);
-    gameOver = expired || won();
-    const refilled = !gameOver && !sliding && tray.every((piece) => piece === null);
+    gameOver = won();
+    const refilled = !gameOver && tray.every((piece) => piece === null);
     if (refilled) refill();
-    if (!sliding && !tray.some((piece) => piece && canFitAnywhere(piece.matrix, grid))) gameOver = true;
+    if (!tray.some((piece) => piece && canFitAnywhere(piece.matrix, grid))) gameOver = true;
     pending = null;
     return { allClear, refilled };
   }
 
-  function slide(row: number, col: number, delta: number) {
-    if (mode !== 'shelves' || sliding || gameOver || !slideFamily(grid, row, col, delta)) return false;
-    started = sliding = canRise = true;
-    combo = grace = 0;
-    return true;
-  }
-
-  // Advance one visible phase at a time. Only an unproductive slide consumes the forecast.
-  function advanceShelf() {
-    if (!sliding || pending) return null;
-    const falls = dropFamilies(grid);
-    if (falls.length) return { falls };
-    const { rows } = getFullLines(grid);
-    if (rows.length) {
-      canRise = false;
-      const points = ledger.recordClear(rows.length, ++combo);
-      pending = { slot: -1, cells: [], lines: rows.length, groups: computeClearGroups(rows, []), points };
-      return { clear: pending };
-    }
-    if (canRise || grid.every(row => row.every(v => v === null))) {
-      canRise = false;
-      if (grid[0].some(v => v !== null)) gameOver = true;
-      else {
-        grid.shift();
-        grid.push(forecast);
-        forecast = nextShelf();
-        return { rise: true };
-      }
-    }
-    sliding = false;
-    return null;
-  }
-
   reset();
   return {
-    grid, tray, reset, checkpoint, place, settle, slide, advanceShelf, won,
-    expire() {
-      if (mode !== 'sprint' || gameOver) return;
-      expired = true;
-      if (!pending) gameOver = true;
-    },
-    get expired() { return expired; },
+    grid, tray, reset, checkpoint, place, settle, won,
     get goal() { return goal; },
     get mode() { return mode; },
-    get forecast() { return forecast; },
     get rankedCombo() { return mode === 'classic' ? ledger.getStats().maxCombo : 0; },
     get stats() { return ledger.getStats(); },
     get combo() { return combo; },
     get comboGrace() { return grace; },
     get gameOver() { return gameOver; },
     get started() { return started; },
-    get canPlay() { return !gameOver && !pending && !sliding; },
+    get canPlay() { return !gameOver && !pending; },
   };
 }
 

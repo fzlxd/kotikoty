@@ -5,7 +5,7 @@ import { STORAGE_KEYS } from '../src/core/constants';
 import { wrapSignedPayload } from '../src/core/integrity';
 import { createMatch } from '../src/core/match';
 import {
-  localRuns,
+  localRuns, localProgress,
   applyUserResetEpochIfNeeded,
   getLeaderboardEntry,
   getOrCreatePlayerCredentials,
@@ -62,28 +62,50 @@ describe('real-only leaderboard storage & legacy migration', () => {
     vi.unstubAllGlobals();
   });
 
+  it('preserves the original completion time across reloads, replays and offline sync', () => {
+    const progress = localProgress();
+    progress.save(2);
+    const time = progress.completedAt;
+    expect(time).toBeGreaterThan(0);
+    const restored = localProgress();
+    restored.save(2);
+    expect(restored.completedAt).toBe(time);
+    expect(restored.value).toBe(2);
+  });
+
+  it('keeps guest records until the first profile is created', () => {
+    const guest = loadPlayer();
+    guest.record(200, 3);
+    guest.record(12, 1);
+    expect(guest.leaderboard).toEqual([]);
+    const player = loadPlayer();
+    player.edit('Луна', 1, 0);
+    expect(loadPlayer()).toMatchObject({ name: 'Луна', best: 200, maxCombo: 3 });
+    expect(memStorage.getItem(STORAGE_KEYS.GUEST_COMBO)).toBeNull();
+  });
+
   it('persists extra runs separately and ignores damaged data without touching classic', () => {
     saveBestScore(72);
     const m = createMatch();
-    m.reset('sprint');
+    m.reset('journey', 2);
     m.settle(m.place(0, 0, 0)!);
-    const run = m.checkpoint(250000, true)!;
+    const run = m.checkpoint()!;
     const slots = localRuns();
-    slots.save('sprint', 0, run);
+    slots.save('journey', 2, run);
     slots.save('classic', 0, run);
-    expect(localRuns().load('sprint', 0)).toEqual(run);
+    expect(localRuns().load('journey', 2)).toEqual(run);
     expect(slots.load('classic', 0)).toBeNull();
     expect(slots.load('journey', 1)).toBeNull();
-    const key = 'kotikoty_run_sprint_0_v1';
-    memStorage.setItem(key, memStorage.getItem(key)!.replace('250000', '265000'));
-    expect(localRuns().load('sprint', 0)).toBeNull();
-    slots.save('sprint', 0, null);
+    const key = 'kotikoty_run_journey_2_v2';
+    memStorage.setItem(key, memStorage.getItem(key)! + '!');
+    expect(localRuns().load('journey', 2)).toBeNull();
+    slots.save('journey', 2, null);
     expect(memStorage.getItem(key)).toBeNull();
     expect(loadBestScore()).toBe(72);
     expect(loadLeaderboard()).toEqual([]);
     vi.stubGlobal('localStorage', undefined);
-    slots.save('sprint', 0, run);
-    expect(slots.load('sprint', 0)).toEqual(run);
+    slots.save('journey', 2, run);
+    expect(slots.load('journey', 2)).toEqual(run);
   });
 
   it.each([[400, 230], [230, 400]])('repairs interrupted best/row writes (%i, %i)', (best, row) => {
@@ -167,7 +189,7 @@ describe('real-only leaderboard storage & legacy migration', () => {
     expect(getLeaderboardEntry(list, 'алиса')?.score).toBe(300);
   });
 
-  it('persists chosen cat avatar and updates existing leaderboard entry avatar', () => {
+  it('persists chosen avatar and updates existing leaderboard entry avatar', () => {
     expect(savePlayerAvatar(1)).toBe(1);
     expect(loadPlayerAvatar('Тамерлан')).toBe(1);
     expect(savePlayerAvatar(99)).toBe(4);

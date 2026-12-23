@@ -22,22 +22,20 @@ async function measure(rate) {
   await page.addInitScript(() => {
     Math.random = () => 0.4934;
     const ready = new MutationObserver(() => {
-      if (!document.querySelector('#loader-play-btn:not(.hidden)')) return;
+      if (!document.querySelector('#main-menu:not(.hidden)')) return;
       performance.mark('play-visible');
       ready.disconnect();
     });
     ready.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   });
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await page.locator('#loader-play-btn').waitFor();
+  await page.locator('button[data-mode=classic]').waitFor();
   const readyMs = await page.evaluate(() => Math.round(performance.getEntriesByName('play-visible')[0].startTime));
-  await page.click('#loader-play-btn');
-  await page.fill('#player-name-input', 'Луна');
-  await page.click('#name-submit-btn');
+  await page.click('button[data-mode=classic]');
   await page.waitForTimeout(1400);
 
   const slot = page.locator('.tray-slot').first();
-  const tiles = await slot.locator('.cat-tile').count();
+  const tiles = await slot.locator('.tile').count();
   const { x, y, width, height } = await slot.boundingBox();
   await page.mouse.move(x + width / 2, y + height / 2);
   const before = await metrics();

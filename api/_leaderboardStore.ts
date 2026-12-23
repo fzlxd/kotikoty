@@ -1,10 +1,14 @@
+import { LEVEL_COUNT } from '../src/core/journey.js';
 import type { Redis } from '@upstash/redis';
-import { MAX_AVATAR_INDEX, MAX_PLAUSIBLE_SCORE, MAX_PLAUSIBLE_COMBO, type LeaderboardSubmitInput } from '../src/core/leaderboard.js';
+import { TOP_LIMIT, MAX_AVATAR_INDEX, MAX_PLAUSIBLE_SCORE, MAX_PLAUSIBLE_COMBO, type LeaderboardSubmitInput } from '../src/core/leaderboard.js';
 import {
-  computeCompositeScore, hashSecret, isValidPlayerId, safeHashEquals, sanitizeLeaderboardName, type StoredLeaderboardProfile,
+  toPublicEntry, type PublicLeaderboardEntry, computeCompositeScore, hashSecret, isValidPlayerId, safeHashEquals, sanitizeLeaderboardName, type StoredLeaderboardProfile,
 } from './_leaderboardLogic.js';
 
 export const ZSET_KEY = 'kotikoty:lb:zset';
+export const LEVELS_KEY = 'kotikoty:lb:levels';
+// The high digits select a level, the low 13 hold the completion time in milliseconds.
+const LEVEL_STRIDE = 10_000_000_000_000;
 export const PROFILES_KEY = 'kotikoty:lb:profiles';
 
 export function parseStoredProfile(raw: unknown): StoredLeaderboardProfile | null {
@@ -22,15 +26,16 @@ export function parseStoredProfile(raw: unknown): StoredLeaderboardProfile | nul
   if (!isValidPlayerId(rec.id) || typeof rec.tokenHash !== 'string' || !/^[0-9a-f]{64}$/.test(rec.tokenHash)) return null;
   const cleanName = typeof rec.name === 'string' ? sanitizeLeaderboardName(rec.name) : '';
   if (!cleanName) return null;
-  const { score, maxCombo, avatar } = rec;
-  if (typeof score !== 'number' || !Number.isInteger(score) || score <= 0 || score > MAX_PLAUSIBLE_SCORE) return null;
+  const { score, maxCombo, avatar, level = 0 } = rec;
+  if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > LEVEL_COUNT) return null;
+  if (typeof score !== 'number' || !Number.isInteger(score) || score < 0 || (!score && !level) || score > MAX_PLAUSIBLE_SCORE) return null;
   if (typeof maxCombo !== 'number' || !Number.isInteger(maxCombo) || maxCombo < 0 || maxCombo > MAX_PLAUSIBLE_COMBO) return null;
   if (typeof avatar !== 'number' || !Number.isInteger(avatar) || avatar < 0 || avatar > MAX_AVATAR_INDEX) return null;
   return {
     id: rec.id,
     tokenHash: rec.tokenHash,
     name: cleanName,
-    score, maxCombo, avatar,
+    score, maxCombo, avatar, level,
     updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : '',
   };
 }
@@ -44,8 +49,11 @@ if current and (ARGV[2] == '' or current ~= ARGV[2]) then
   return 'changed:' .. current
 end
 if not current and ARGV[2] ~= '' then return 'missing' end
-if not current and ARGV[4] == '0' then return 'ignored_zero' end
-redis.call('ZADD', KEYS[2], ARGV[3], ARGV[1])
+if not current and ARGV[4] == '0' and ARGV[6] == '0' then return 'ignored_zero' end
+if ARGV[6] ~= '0' then
+  redis.call('ZADD', KEYS[3], ARGV[6], ARGV[1])
+end
+if ARGV[4] ~= '0' then redis.call('ZADD', KEYS[2], ARGV[3], ARGV[1]) end
 redis.call('HSET', KEYS[1], ARGV[1], ARGV[5])
 return 'saved'
 `;
@@ -65,13 +73,18 @@ export async function saveRecord(redis: Redis, input: LeaderboardSubmitInput): P
 
     const next: StoredLeaderboardProfile = {
       id: playerId, tokenHash, name, avatar,
+      level: Math.max(existing?.level ?? 0, input.level ?? 0),
       score: Math.max(existing?.score ?? 0, score),
       maxCombo: Math.max(existing?.maxCombo ?? 0, maxCombo),
       updatedAt: new Date().toISOString(),
     };
     const composite = computeCompositeScore(next.score, next.maxCombo);
-    const result = await commit.exec([PROFILES_KEY, ZSET_KEY], [
-      playerId, expected, String(composite), String(score), JSON.stringify(next),
+    // Only a new highest completed stage wins a later position. Retries and renames are stable.
+    const level = input.level ?? 0;
+    const time = Math.min(input.completedAt ?? Date.now(), Date.now(), LEVEL_STRIDE - 1);
+    const order = level > (existing?.level ?? 0) ? level * LEVEL_STRIDE + time : 0;
+    const result = await commit.exec([PROFILES_KEY, ZSET_KEY, LEVELS_KEY], [
+      playerId, expected, String(composite), String(next.score), JSON.stringify(next), String(order),
     ]);
     if (result === 'saved' || result === 'ignored_zero') return result;
     if (!result.startsWith('changed:')) throw new Error('Profile changed during update');
@@ -79,4 +92,52 @@ export async function saveRecord(redis: Redis, input: LeaderboardSubmitInput): P
     if (!expected) throw new Error('Empty stored profile');
   }
   throw new Error('Concurrent leaderboard updates');
+}
+
+interface SnapshotPayload {
+  top: PublicLeaderboardEntry[];
+  playerRank: number | null;
+  playerEntry: PublicLeaderboardEntry | null;
+  totalPlayers: number;
+}
+
+export async function readSnapshot(redis: Redis, playerId: string | null, journey = false): Promise<SnapshotPayload> {
+  const key = journey ? LEVELS_KEY : ZSET_KEY;
+  const [topIdsRaw, totalPlayers] = await Promise.all([
+    redis.zrange<string[]>(key, 0, TOP_LIMIT - 1, { rev: true }),
+    redis.zcard(key),
+  ]);
+  const topIds = Array.isArray(topIdsRaw) ? topIdsRaw.filter((id): id is string => typeof id === 'string') : [];
+
+  let top: PublicLeaderboardEntry[] = [];
+  if (topIds.length > 0) {
+    const profileMap = await redis.hmget<Record<string, unknown>>(PROFILES_KEY, ...topIds);
+    top = topIds
+      .map((id) => parseStoredProfile(profileMap ? profileMap[id] : null))
+      .filter((profile) => profile !== null)
+      .map(profile => toPublicEntry(profile, journey));
+  }
+
+  let playerRank: number | null = null;
+  let playerEntry: PublicLeaderboardEntry | null = null;
+  if (playerId) {
+    const [rankZeroBased, rawProfile] = await Promise.all([
+      redis.zrevrank(key, playerId),
+      redis.hget<unknown>(PROFILES_KEY, playerId),
+    ]);
+    const parsed = parseStoredProfile(rawProfile);
+    if (typeof rankZeroBased === 'number' && parsed) {
+      playerRank = journey
+        ? 1 + await redis.zcount(key, ((parsed.level ?? 0) + 1) * LEVEL_STRIDE, '+inf')
+        : rankZeroBased + 1;
+      playerEntry = toPublicEntry(parsed, journey);
+    }
+  }
+
+  return {
+    top,
+    playerRank,
+    playerEntry,
+    totalPlayers: typeof totalPlayers === 'number' ? totalPlayers : top.length,
+  };
 }

@@ -1,94 +1,68 @@
-import type { GlobalLeaderboardResponse } from '../../types/game';
+import type { GlobalLeaderboardResponse, LeaderboardEntry } from '../../types/game';
 import type { Match } from '../../core/match';
 import type { Player } from '../../platform/player';
-import { getLeaderboardEntry, getOrCreatePlayerCredentials, getPlayerRank } from '../../platform/storage';
+import { getOrCreatePlayerCredentials, getPlayerRank } from '../../platform/storage';
 import { fetchGlobalLeaderboard, submitGlobalScore } from '../../platform/leaderboardApi';
 import { renderLeaderboardList } from '../renderer';
 import { finalRankLabel, finalRankEl, leaderboardModal, leaderboardStatusEl, leaderboardListEl } from '../elements';
 
-export function createRanking(player: Player, match: Match, isNative: boolean) {
-  const playerCreds = getOrCreatePlayerCredentials();
-  let globalSnapshot: GlobalLeaderboardResponse | null = null;
-  let lastGlobalSubmitAt = 0;
-  let leaderboardRequestId = 0;
+export function createRanking(player: Player, match: Match, isNative: boolean, stage: { readonly value: number; readonly completedAt?: number }) {
+  const credentials = getOrCreatePlayerCredentials();
+  let lastSubmit = 0;
+  let requestId = 0;
 
-  function renderCurrentLeaderboard(): void {
-    if (globalSnapshot) {
-      renderLeaderboardList(leaderboardListEl, globalSnapshot.top, player.name, {
-        activePlayerId: playerCreds.playerId,
-        playerRank: globalSnapshot.playerRank,
-        playerEntry: globalSnapshot.playerEntry,
-      });
-    } else {
-      renderLeaderboardList(leaderboardListEl, player.leaderboard, player.name);
-    }
+  function localRows(): readonly LeaderboardEntry[] {
+    const journey = match.mode === 'journey';
+    if (!journey && player.name) return player.leaderboard.filter(entry => entry.score > 0);
+    if (!(journey ? stage.value : player.best)) return [];
+    return [{
+      name: player.name || 'Вы', avatar: player.avatar, level: journey ? stage.value : undefined,
+      score: player.best, maxCombo: player.maxCombo,
+    }];
   }
 
-  function setLeaderboardStatus(text: string): void {
-    if (leaderboardStatusEl) leaderboardStatusEl.textContent = text;
+  function render(snapshot: GlobalLeaderboardResponse | null) {
+    if (match.gameOver) {
+      const localRank = match.mode === 'journey' || !player.name
+        ? (localRows().length ? 1 : null) : getPlayerRank(player.leaderboard, player.name);
+      const rank = snapshot ? snapshot.playerRank : localRank;
+      finalRankLabel.textContent = snapshot ? 'Место' : 'Локально';
+      finalRankEl.textContent = rank ? '#' + rank : '—';
+    }
+    if (leaderboardModal.classList.contains('hidden')) return;
+    leaderboardStatusEl.textContent = snapshot ? 'Общий рейтинг · Топ-10' : 'Локально';
+    renderLeaderboardList(leaderboardListEl, snapshot?.top ?? localRows(), player.name, {
+      activePlayerId: credentials.playerId,
+      playerRank: snapshot?.playerRank,
+      playerEntry: snapshot?.playerEntry,
+    });
   }
 
-  async function syncGlobalLeaderboard({ forceSubmit = false }: { forceSubmit?: boolean } = {}): Promise<void> {
-    const shouldSubmit = player.name && (player.best > 0 || globalSnapshot?.playerEntry);
-
-    if (shouldSubmit && !forceSubmit && Date.now() - lastGlobalSubmitAt < 8000) {
-      return;
-    }
-
-    const requestId = ++leaderboardRequestId;
-    let res: GlobalLeaderboardResponse | null = null;
-    if (shouldSubmit) {
-      lastGlobalSubmitAt = Date.now();
-      res = await submitGlobalScore(
-        {
-          playerId: playerCreds.playerId,
-          playerToken: playerCreds.playerToken,
-          name: player.name,
-          score: player.best,
-          maxCombo: getLeaderboardEntry(player.leaderboard, player.name)?.maxCombo ?? match.rankedCombo,
-          avatar: player.avatar,
-        },
-        isNative,
-      );
-    } else {
-      res = await fetchGlobalLeaderboard(playerCreds.playerId, isNative);
-    }
-
-    // A slow request started before a profile edit or game over must not overwrite newer data.
-    if (requestId !== leaderboardRequestId) return;
-    if (finalRankEl && match.gameOver && match.mode === 'classic') {
-      const rank = res ? res.playerRank : getPlayerRank(player.leaderboard, player.name);
-      finalRankLabel.textContent = res ? 'Место' : 'Локально';
-      finalRankEl.textContent = rank ? `#${rank}` : '—';
-    }
-    if (res) {
-      globalSnapshot = res;
-      setLeaderboardStatus(
-        res.totalPlayers > 0
-          ? `Общий рейтинг · Топ-10 · Игроков: ${res.totalPlayers}`
-          : 'Общий рейтинг · Топ-10',
-      );
-    } else if (!globalSnapshot) {
-      setLeaderboardStatus('Локальный рейтинг (нет сети)');
-    } else {
-      setLeaderboardStatus('Показан сохранённый Топ-10 (нет сети)');
-    }
-
-    if (leaderboardModal && !leaderboardModal.classList.contains('hidden')) {
-      renderCurrentLeaderboard();
-    }
+  async function sync(force = false) {
+    const mode = match.mode;
+    const submit = player.name && (player.best > 0 || stage.value > 0);
+    if (!force && (!submit || Date.now() - lastSubmit < 8000)) return;
+    const id = ++requestId;
+    if (submit) lastSubmit = Date.now();
+    const response = submit ? await submitGlobalScore({
+      ...credentials, name: player.name, score: player.best, level: stage.value, completedAt: stage.completedAt,
+      maxCombo: player.maxCombo,
+      avatar: player.avatar,
+    }, isNative, mode) : await fetchGlobalLeaderboard(credentials.playerId, isNative, mode);
+    if (id === requestId && mode === match.mode) render(response);
   }
 
-  return {
-    sync: syncGlobalLeaderboard,
-    render: renderCurrentLeaderboard,
-    refresh() {
-      setLeaderboardStatus('Обновляем Топ-10…');
-      renderCurrentLeaderboard();
-      void syncGlobalLeaderboard({ forceSubmit: true });
-    },
-    get hasRemoteEntry() { return Boolean(globalSnapshot?.playerEntry); },
-  };
+  function refresh() {
+    render(null);
+    leaderboardStatusEl.textContent = 'Обновляем Топ-10…';
+    void sync(true);
+  }
+
+  window.addEventListener('online', () => {
+    if (player.name && (player.best || stage.value)) void sync(true);
+  });
+
+  return { sync, refresh, result() { render(null); void sync(true); } };
 }
 
 export type Ranking = ReturnType<typeof createRanking>;

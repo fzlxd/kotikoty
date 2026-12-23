@@ -1,17 +1,8 @@
 import { GRID_SIZE } from '../../core/constants';
 import type { Match } from '../../core/match';
 import type { BoardMetrics } from '../../types/game';
-import { createCatTileElement } from '../renderer';
+import { createTile } from '../renderer';
 import { boardEl } from '../elements';
-
-function stripCellClearVars(cell: HTMLElement): void {
-  cell.style.removeProperty('--drop');
-  cell.style.removeProperty('--clear-dx');
-  cell.style.removeProperty('--clear-dy');
-  cell.style.removeProperty('--clear-delay');
-  cell.style.removeProperty('--clear-z');
-  cell.style.removeProperty('--shine-delay');
-}
 
 export function createBoardView({ grid }: Match) {
   // Build 8x8 board cells once
@@ -63,10 +54,10 @@ export function createBoardView({ grid }: Match) {
       cell.replaceChildren();
     } else {
       cell.classList.add('filled');
-      const expectedClass = `cat-tile cat-${val}`;
+      const expectedClass = `tile type-${val}`;
       const existing = cell.firstElementChild;
       if (!existing || existing.className !== expectedClass) {
-        cell.replaceChildren(createCatTileElement(val, { includeShine: true }));
+        cell.replaceChildren(createTile(val));
       }
     }
   }
@@ -74,8 +65,7 @@ export function createBoardView({ grid }: Match) {
   function reset(): void {
     cachedBoardMetrics = null;
     cellEls.forEach((row, r) => row.forEach((cell, c) => {
-      cell.classList.remove('clearing', 'will-clear', 'just-placed', 'falling', 'joined', 'blocked');
-      stripCellClearVars(cell);
+      cell.classList.remove('clearing', 'will-clear', 'just-placed');
       renderCell(r, c);
     }));
   }
@@ -85,8 +75,7 @@ export function createBoardView({ grid }: Match) {
     invalidateMetrics() { cachedBoardMetrics = null; },
     finishClear(r: number, c: number) {
       const cell = cellEls[r][c];
-      cell.classList.remove('clearing', 'joined', 'falling');
-      stripCellClearVars(cell);
+      cell.classList.remove('clearing');
       renderCell(r, c);
     },
   };

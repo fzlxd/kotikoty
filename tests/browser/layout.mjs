@@ -21,10 +21,12 @@ try {
       page.setDefaultTimeout(7500);
       page.on('pageerror', e => issues.push(e.message));
       await page.route('**/api/**', route => {
-        const id = new URL(route.request().url()).searchParams.get('playerId');
-        const playerEntry = { id, name: 'СамыйПушистыйКотик', avatar: 4, score: 100000, maxCombo: 120 };
+        const params = new URL(route.request().url()).searchParams;
+        const id = params.get('playerId') ?? route.request().postDataJSON().playerId;
+        const journey = params.get('mode') === 'journey';
+        const playerEntry = { id, level: journey ? 4 : undefined, name: 'СамыйПушистыйКотик', avatar: 4, score: 100000, maxCombo: 120 };
         const top = Array.from({ length: 10 }, (_, i) => ({
-          ...playerEntry, id: String(i), score: 500000 - i, avatar: i % 5,
+          ...playerEntry, level: journey ? 10 - Math.floor(i / 2) : undefined, id: String(i), score: 500000 - i, avatar: i % 5,
         }));
         return route.fulfill({ json: { top, playerEntry, playerRank: 11, totalPlayers: 11 } });
       });
@@ -37,10 +39,11 @@ try {
           },
         });
         HTMLMediaElement.prototype.play = async function () { this.muted = true; };
+        localStorage.setItem('kotikoty_stage_v1', '9');
         Math.random = () => 0.4934;
       });
       await page.goto(process.argv[2] || server.resolvedUrls.local[0]);
-      await page.waitForSelector('#loader-play-btn');
+      await page.waitForSelector('#main-menu:not(.hidden)');
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.evaluate(() => Array.from(document.fonts).filter(f => f.status === 'loaded').length), 3);
       async function sweep(view, selectors, pairs = []) {
@@ -49,6 +52,20 @@ try {
           const problems = await page.evaluate(async ({ selectors, pairs }) => {
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             const errors = [];
+            if (selectors.includes('#board')) {
+              const board = document.querySelector('#board').getBoundingClientRect();
+              const floor = document.querySelector('#floor').getBoundingClientRect();
+              for (const edge of ['top', 'left', 'bottom', 'right']) {
+                if (Math.abs(board[edge] - floor[edge]) > 1) errors.push('floor offset ' + edge);
+              }
+              if (innerWidth <= 430 && innerHeight > innerWidth && (board.width / innerWidth < .9 || board.width / innerWidth > .95)) errors.push('phone board width');
+              if (innerWidth >= 768) {
+                for (const flap of ['#flap-left', '#flap-right']) {
+                  const rect = document.querySelector(flap).getBoundingClientRect();
+                  if (rect.left < 0 || rect.right > innerWidth) errors.push(flap + ' cropped');
+                }
+              }
+            }
             const elements = document.querySelectorAll(selectors);
             if (!elements.length) errors.push('missing: ' + selectors);
             for (const el of elements) {
@@ -68,68 +85,68 @@ try {
         }
         await page.setViewportSize({width:390,height:844});
       }
-      await page.waitForTimeout(450);
-      await sweep('splash', '.loader-icon-cat,.loader-logo,#loader-play-btn');
-      await page.click('#loader-play-btn');
-      await page.waitForSelector('#player-name-input');
+      const capture = async name => {
+        if (!process.env.KOTIKOTY_SHOTS || engine !== chromium) return;
+        for (const [width, height] of [[390,844],[1280,800]]) {
+          await page.setViewportSize({width, height});
+          await page.waitForTimeout(400);
+          await page.screenshot({path: process.env.KOTIKOTY_SHOTS + '/' + name + '-' + width + '.png'});
+        }
+        await page.setViewportSize({width:390,height:844});
+      };
+      await sweep('menu', '#main-menu h1, #main-menu button');
+      await capture('menu');
+      await page.click('button[data-mode=classic]');
+      await page.click('#settings-btn');
+      await page.click('#settings-rename-btn');
       for (const option of await page.locator('.avatar-option').all()) {
         await option.click();
         assert.equal(await option.getAttribute('aria-checked'), 'true');
       }
-      await sweep('profile', '.name-card');
+      await sweep('profile', '#name-modal .panel');
+      await capture('profile');
       await page.fill('#player-name-input', 'СамыйПушистыйКотик');
       await page.click('#name-submit-btn');
-      await page.click('#settings-btn');
-      await page.waitForTimeout(300);
-      await sweep('settings', '.settings-card');
+      await sweep('settings', '#settings-modal .panel');
+      await capture('settings');
       await page.click('#settings-done-btn');
-      await page.click('#leaderboard-btn');
-      await page.waitForTimeout(300);
-      await page.waitForSelector('.lb-row.is-me', { state: 'attached' });
-      assert.equal(await page.locator('.lb-row').count(), 11);
-      assert.equal(await page.textContent('.lb-row.is-me .lb-rank'), '11');
-      assert.equal(await page.textContent('.lb-separator'), '•••');
-      await sweep('ranking', '.leaderboard-card,.leaderboard-list');
-      await page.click('#leaderboard-done-btn');
-      await page.click('#modes-btn');
-      await page.waitForTimeout(300);
-      await sweep('modes', '#mode-modal .modal-card');
-      await page.click('button[data-mode="journey"]');
-      await page.waitForTimeout(300);
-      await sweep('levels', '#journey-modal .modal-card');
-      await page.click('#stages button:enabled');
-      await sweep('journey', '#goal-value,#modes-btn,.brand-title,.hud,.tray', [
-        ['#modes-btn', '.brand-title'], ['.scores', '.hud-actions'], ['.brand-title', '#mode-name'],
-      ]);
-      await page.click('#modes-btn');
-      await page.click('button[data-mode="shelves"]');
-      await sweep('shelves', '#forecast,#shelf-hint,.tray,.hud,.board-frame', [
-        ['.board-frame', '.tray'], ['.brand-title', '#mode-name'],
-      ]);
-      await page.locator('.cell').nth(50).click();
-      await page.locator('.cell').nth(52).click();
-      await page.waitForSelector('.cell.clearing');
-      await page.waitForSelector('.cell.clearing', { state: 'detached' });
-      await page.click('#modes-btn');
-      await page.click('button[data-mode="sprint"]');
-      await page.waitForTimeout(300);
-      await sweep('confirm', '#restart-modal .modal-card');
-      await page.click('#confirm-restart-btn');
-      await page.evaluate(() => { document.querySelector('#sprint-best').textContent = '500000'; });
-      await sweep('sprint', '#goal-label,#goal-value,.hud,.tray,.board-frame', [
-        ['.scores', '.hud-actions'], ['.brand-title', '.mode-summary'], ['.mode-summary', '.hud'],
-      ]);
-      await page.click('#modes-btn');
-      await page.click('button[data-mode="classic"]');
+      async function ranking(mode) {
+        await page.click('#leaderboard-btn');
+        await page.waitForSelector('.lb-separator', { state: 'attached' });
+        assert.equal(await page.locator('.lb-row').count(), 11);
+        assert.equal(await page.textContent('.lb-row.is-me .lb-rank'), '11');
+        assert.equal(await page.textContent('.lb-separator'), '•••');
+        if (mode === 'journey') assert.deepEqual((await page.locator('.lb-rank').allTextContents()).slice(0,4), ['1','1','3','3']);
+        await sweep('ranking-' + mode, '#leaderboard-modal .panel');
+        await capture('ranking-' + mode);
+        await page.click('#leaderboard-done-btn');
+      }
+      await ranking('classic');
       await page.evaluate(() => {
-        for (const el of document.querySelectorAll('.score-num')) el.textContent = '500000';
+        for (const el of document.querySelectorAll('#best-value, #score-value')) el.textContent = '500000';
       });
-      await sweep('game', '.brand-title,.hud,.scores,.hud-actions,.board-frame,.tray,.tray-piece', [
-        ['.scores', '.hud-actions'], ['.board-frame', '.tray'], ['.hud', '.board-frame'], ['.hud', '.tray'],
+      const common = '.hud-heading,#leaderboard-btn,#settings-btn,#board,#tray,.tray-piece,#banner-layer';
+      const pairs = [['#board','#tray'], ['#settings-btn','#board'], ['#leaderboard-btn','#board'], ['#tray','#banner-layer']];
+      await sweep('classic', common + ',#score-value', [
+        ...pairs, ['#leaderboard-btn','#score-value'], ['#score-value','#settings-btn'],
       ]);
       await page.locator('.tray-slot').first().click();
       await page.locator('.cell').last().click();
       await page.waitForSelector('.cell.filled:last-child');
+      await capture('classic');
+      await page.click('#settings-btn');
+      await page.click('#to-menu-btn');
+      await sweep('confirm', '#restart-modal .panel');
+      await page.click('#confirm-restart-btn');
+      await page.click('button[data-mode=journey]');
+      await sweep('levels', '#levels-heading, #stages button,#menu-back', [['#levels-heading','#menu-back']]);
+      await capture('levels');
+      await page.click('[data-level="10"]');
+      await sweep('journey', common + ',#level-back,#goals', [
+        ...pairs, ['#level-back','#leaderboard-btn'], ['#leaderboard-btn','#goals'], ['#goals','#settings-btn'],
+      ]);
+      await capture('journey');
+      await ranking('journey');
       console.log(engine.name(), browser.version(), screens.length, 'viewports');
     } finally { await browser.close(); }
   }

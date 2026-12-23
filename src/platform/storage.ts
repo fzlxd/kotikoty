@@ -1,7 +1,7 @@
 import type { AudioSettings, LeaderboardEntry } from '../types/game';
 import type { Checkpoint, Mode } from '../core/match';
 import {
-  CAT_PALETTES,
+  TILE_NAMES,
   DEFAULT_HAPTICS_ENABLED,
   DEFAULT_MUSIC_VOL,
   DEFAULT_SFX_VOL,
@@ -60,6 +60,7 @@ export function applyUserResetEpochIfNeeded(epoch = USER_RESET_EPOCH): boolean {
     STORAGE_KEYS.PLAYER_ID,
     STORAGE_KEYS.PLAYER_TOKEN,
     STORAGE_KEYS.BEST,
+    STORAGE_KEYS.GUEST_COMBO,
     STORAGE_KEYS.LEGACY_BEST,
     STORAGE_KEYS.LEADERBOARD,
     STORAGE_KEYS.LEGACY_LEADERBOARD,
@@ -85,7 +86,7 @@ function readStorageBool(key: string, fallback: boolean): boolean {
 }
 
 function isValidAvatarIndex(val: unknown): val is number {
-  return typeof val === 'number' && Number.isInteger(val) && val >= 0 && val < CAT_PALETTES.length;
+  return typeof val === 'number' && Number.isInteger(val) && val >= 0 && val < TILE_NAMES.length;
 }
 
 function avatarForName(name: string): number {
@@ -94,7 +95,7 @@ function avatarForName(name: string): number {
   for (let i = 0; i < s.length; i++) {
     hash = ((hash << 5) - hash + s.charCodeAt(i)) | 0;
   }
-  return Math.abs(hash) % CAT_PALETTES.length;
+  return Math.abs(hash) % TILE_NAMES.length;
 }
 
 function isLegacySeededItem(item: unknown): boolean {
@@ -123,7 +124,7 @@ function normalizeLeaderboardEntry(item: unknown): LeaderboardEntry | null {
     name: cleanName,
     score: Math.max(0, Math.min(MAX_PLAUSIBLE_SCORE, Math.round(rawScore))),
     maxCombo: Math.max(0, Math.min(MAX_PLAUSIBLE_COMBO, Math.round(rawCombo))),
-    avatar: Number.isInteger(avatarNum) && avatarNum >= 0 && avatarNum < CAT_PALETTES.length
+    avatar: Number.isInteger(avatarNum) && avatarNum >= 0 && avatarNum < TILE_NAMES.length
       ? avatarNum
       : avatarForName(cleanName),
   };
@@ -203,6 +204,16 @@ export function saveBestScore(value: number): number {
   const safe = Math.max(0, Math.min(MAX_PLAUSIBLE_SCORE, Math.round(Number(value) || 0)));
   writeStorageString(STORAGE_KEYS.BEST, wrapSignedPayload(safe));
   return safe;
+}
+
+// A first profile may be created after playing as a guest, even in a later session.
+export function loadGuestCombo() {
+  return unwrapSignedPayload(readStorageString(STORAGE_KEYS.GUEST_COMBO), isValidComboNumber).data ?? 0;
+}
+
+export function saveGuestCombo(combo: number) {
+  if (combo === 0) removeStorageKey(STORAGE_KEYS.GUEST_COMBO);
+  else if (isValidComboNumber(combo)) writeStorageString(STORAGE_KEYS.GUEST_COMBO, wrapSignedPayload(combo));
 }
 
 export function loadPlayerName(): string {
@@ -369,12 +380,12 @@ export function localRuns() {
   return {
     load(mode: Mode, level: number) {
       if (mode === 'classic') return null;
-      const key = `kotikoty_run_${mode}_${level}_v1`;
+      const key = `kotikoty_run_${mode}_${level}_v2`;
       return session.has(key) ? session.get(key) : unwrapSignedPayload<Checkpoint>(readStorageString(key)).data;
     },
     save(mode: Mode, level: number, run: Checkpoint | null) {
       if (mode === 'classic') return;
-      const key = `kotikoty_run_${mode}_${level}_v1`;
+      const key = `kotikoty_run_${mode}_${level}_v2`;
       session.set(key, run);
       if (run) writeStorageString(key, wrapSignedPayload(run));
       else removeStorageKey(key);
@@ -382,15 +393,23 @@ export function localRuns() {
   };
 }
 
-// Additional modes stay local. Keep progress in memory when storage is denied.
-export function localProgress(key: 'journey' | 'sprint' | 'shelves' | 'stage') {
-  const name = 'kotikoty_' + key + '_v1';
+// Keep completed stages even if persistence or the network is unavailable.
+export function localProgress() {
+  const name = 'kotikoty_stage_v1';
   const stored = readStorageNumber(name, 0);
   let value = isValidScoreNumber(stored) ? stored : 0;
+  // A separate, level-specific timestamp keeps the original numeric progress key readable.
+  const key = (level: number) => 'kotikoty_completed_' + level + '_v1';
+  const time = readStorageNumber(key(value), 0);
+  let completedAt = value && Number.isSafeInteger(time) && time > 0 ? time : undefined;
   return {
     get value() { return value; },
+    get completedAt() { return completedAt; },
     save(next: number) {
+      if (next === value) return;
       value = next;
+      completedAt = next ? Date.now() : undefined;
+      if (completedAt) writeStorageString(key(next), completedAt);
       writeStorageString(name, next);
     },
   };

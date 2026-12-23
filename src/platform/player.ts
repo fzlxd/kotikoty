@@ -1,5 +1,5 @@
 import {
-  getLeaderboardEntry, loadBestScore, loadLeaderboard, loadPlayerAvatar, loadPlayerName,
+  getLeaderboardEntry, loadBestScore, loadGuestCombo, saveGuestCombo, loadLeaderboard, loadPlayerAvatar, loadPlayerName,
   saveBestScore, savePlayerAvatar, updatePlayerProfile, upsertPlayerScore,
 } from './storage';
 
@@ -11,6 +11,7 @@ export function loadPlayer() {
   let avatar = loadPlayerAvatar(name);
   const storedBest = loadBestScore();
   const entry = getLeaderboardEntry(leaderboard, name);
+  let guestCombo = name ? 0 : loadGuestCombo();
   let best = Math.max(storedBest, entry?.score ?? 0);
   if (best !== storedBest) saveBestScore(best);
   if (name) {
@@ -20,11 +21,17 @@ export function loadPlayer() {
 
   function record(score: number, maxCombo: number): void {
     if (score > best) best = saveBestScore(score);
+    if (!name && maxCombo > guestCombo) {
+      guestCombo = maxCombo;
+      saveGuestCombo(guestCombo);
+    }
     if (name) leaderboard = upsertPlayerScore(leaderboard, name, best, maxCombo, avatar).leaderboard;
   }
 
   function edit(newName: string, newAvatar: number, maxCombo: number): void {
-    const updated = updatePlayerProfile(leaderboard, name, newName, newAvatar, best, maxCombo);
+    const updated = updatePlayerProfile(leaderboard, name, newName, newAvatar, best, Math.max(guestCombo, maxCombo));
+    if (guestCombo) saveGuestCombo(0);
+    guestCombo = 0;
     name = newName;
     avatar = newAvatar;
     leaderboard = updated.leaderboard;
@@ -34,6 +41,7 @@ export function loadPlayer() {
   return {
     get name() { return name; },
     get avatar() { return avatar; },
+    get maxCombo() { return getLeaderboardEntry(leaderboard, name)?.maxCombo ?? guestCombo; },
     get best() { return best; },
     get leaderboard() { return leaderboard; },
     record, edit,

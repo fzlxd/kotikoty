@@ -9,6 +9,8 @@ export interface LeaderboardSubmitInput {
   playerId: string;
   playerToken: string;
   name: string;
+  level?: number;
+  completedAt?: number;
   score: number;
   maxCombo: number;
   avatar: number;

@@ -1,3 +1,5 @@
+import type { Mode } from '../core/match';
+import { LEVEL_COUNT } from '../core/journey';
 import type { GlobalLeaderboardResponse, LeaderboardEntry } from '../types/game';
 import {
   MAX_AVATAR_INDEX, MAX_PLAUSIBLE_COMBO, MAX_PLAUSIBLE_SCORE, PUBLIC_API_ORIGIN, TOP_LIMIT,
@@ -7,8 +9,10 @@ import { sanitizePlayerName } from './storage';
 
 const REQUEST_TIMEOUT_MS = 6000;
 
-function resolveLeaderboardApiUrl(isNative: boolean): string {
-  return isNative ? `${PUBLIC_API_ORIGIN}/api/leaderboard` : '/api/leaderboard';
+function resolveLeaderboardApiUrl(isNative: boolean, mode: Mode, playerId?: string): string {
+  const params = new URLSearchParams({ mode });
+  if (playerId) params.set('playerId', playerId);
+  return (isNative ? PUBLIC_API_ORIGIN : '') + '/api/leaderboard?' + params;
 }
 
 function normalizeRemoteEntry(raw: unknown): LeaderboardEntry | null {
@@ -24,13 +28,15 @@ function normalizeRemoteEntry(raw: unknown): LeaderboardEntry | null {
   return {
     id: typeof rec.id === 'string' ? rec.id : undefined,
     name: cleanName,
+    level: typeof rec.level === 'number' && Number.isInteger(rec.level) && rec.level > 0 && rec.level <= LEVEL_COUNT
+      ? rec.level : undefined,
     score: Math.max(0, Math.min(MAX_PLAUSIBLE_SCORE, Math.round(score))),
     maxCombo: Math.max(0, Math.min(MAX_PLAUSIBLE_COMBO, Math.round(maxCombo))),
     avatar: Math.max(0, Math.min(MAX_AVATAR_INDEX, Math.round(avatar))),
   };
 }
 
-function parseGlobalResponse(data: unknown): GlobalLeaderboardResponse | null {
+function parseGlobalResponse(data: unknown, mode: Mode): GlobalLeaderboardResponse | null {
   if (!data || typeof data !== 'object') return null;
   const rec = data as Record<string, unknown>;
   if (!Array.isArray(rec.top)) return null;
@@ -39,6 +45,7 @@ function parseGlobalResponse(data: unknown): GlobalLeaderboardResponse | null {
     .filter((entry): entry is LeaderboardEntry => entry !== null)
     .slice(0, TOP_LIMIT);
   const playerEntry = normalizeRemoteEntry(rec.playerEntry);
+  if (mode === 'journey' && (top.some(entry => !entry.level) || (playerEntry && !playerEntry.level))) return null;
   const playerRank = typeof rec.playerRank === 'number' && Number.isInteger(rec.playerRank) && rec.playerRank > 0
     ? rec.playerRank
     : null;
@@ -51,12 +58,12 @@ function parseGlobalResponse(data: unknown): GlobalLeaderboardResponse | null {
 export async function fetchGlobalLeaderboard(
   playerId: string,
   isNative: boolean,
+  mode: Mode,
 ): Promise<GlobalLeaderboardResponse | null> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const baseUrl = resolveLeaderboardApiUrl(isNative);
-    const url = playerId ? `${baseUrl}?playerId=${encodeURIComponent(playerId)}` : baseUrl;
+    const url = resolveLeaderboardApiUrl(isNative, mode, playerId);
     const res = await fetch(url, {
       method: 'GET',
       cache: 'no-store',
@@ -64,7 +71,7 @@ export async function fetchGlobalLeaderboard(
     });
     if (!res.ok) return null;
     const data: unknown = await res.json();
-    return parseGlobalResponse(data);
+    return parseGlobalResponse(data, mode);
   } catch {
     return null;
   } finally {
@@ -75,11 +82,12 @@ export async function fetchGlobalLeaderboard(
 export async function submitGlobalScore(
   input: LeaderboardSubmitInput,
   isNative: boolean,
+  mode: Mode,
 ): Promise<GlobalLeaderboardResponse | null> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetch(resolveLeaderboardApiUrl(isNative), {
+    const res = await fetch(resolveLeaderboardApiUrl(isNative, mode), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       cache: 'no-store',
@@ -88,7 +96,7 @@ export async function submitGlobalScore(
     });
     if (!res.ok) return null;
     const data: unknown = await res.json();
-    return parseGlobalResponse(data);
+    return parseGlobalResponse(data, mode);
   } catch {
     return null;
   } finally {

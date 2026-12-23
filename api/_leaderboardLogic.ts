@@ -1,3 +1,4 @@
+import { LEVEL_COUNT } from '../src/core/journey.js';
 import {
   MAX_AVATAR_INDEX, MAX_PLAUSIBLE_COMBO, MAX_PLAUSIBLE_SCORE, type LeaderboardSubmitInput,
 } from '../src/core/leaderboard.js';
@@ -14,6 +15,7 @@ export interface StoredLeaderboardProfile {
   id: string;
   tokenHash: string;
   name: string;
+  level?: number;
   score: number;
   maxCombo: number;
   avatar: number;
@@ -23,6 +25,7 @@ export interface StoredLeaderboardProfile {
 export interface PublicLeaderboardEntry {
   id: string;
   name: string;
+  level?: number;
   score: number;
   maxCombo: number;
   avatar: number;
@@ -76,6 +79,13 @@ export function validateSubmitBody(raw: unknown): SubmitValidationResult {
   if (containsProfanity(name)) {
     return { ok: false, error: 'Inappropriate player name' };
   }
+  const level = rec.level === undefined ? 0 : rec.level;
+  if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > LEVEL_COUNT) {
+    return { ok: false, error: 'Invalid level' };
+  }
+  const completedAt = rec.completedAt;
+  if (completedAt !== undefined && (typeof completedAt !== 'number' || !Number.isSafeInteger(completedAt)
+    || completedAt <= 0 || !level)) return { ok: false, error: 'Invalid completion time' };
   const score = rec.score;
   if (typeof score !== 'number' || !Number.isInteger(score) || score < 0 || score > MAX_PLAUSIBLE_SCORE) {
     return { ok: false, error: 'Invalid score' };
@@ -100,6 +110,8 @@ export function validateSubmitBody(raw: unknown): SubmitValidationResult {
       playerId: rec.playerId.toLowerCase(),
       playerToken: rec.playerToken,
       name,
+      level,
+      completedAt,
       score,
       maxCombo,
       avatar,
@@ -107,10 +119,11 @@ export function validateSubmitBody(raw: unknown): SubmitValidationResult {
   };
 }
 
-export function toPublicEntry(stored: StoredLeaderboardProfile): PublicLeaderboardEntry {
+export function toPublicEntry(stored: StoredLeaderboardProfile, journey = false): PublicLeaderboardEntry {
   return {
     id: stored.id,
     name: stored.name,
+    ...(journey ? { level: stored.level } : {}),
     score: stored.score,
     maxCombo: stored.maxCombo,
     avatar: stored.avatar,

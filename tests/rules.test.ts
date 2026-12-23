@@ -8,7 +8,6 @@ import {
   createEmptyGrid,
   findTapPlacement,
   getFullLines,
-  resolveCelebration,
 } from '../src/core/rules';
 import { ALL_CLEAR_BONUS, GRID_SIZE, SHAPES } from '../src/core/constants';
 
@@ -89,15 +88,6 @@ describe('rules', () => {
     const allClear = calculateMoveScoring({ placedCount: 1, linesCleared: 1, combo: 1, isAllClear: true });
     expect(allClear.allClearBonus).toBe(ALL_CLEAR_BONUS);
     expect(allClear.totalDelta).toBe(1 + 10 + ALL_CLEAR_BONUS);
-  });
-
-  it('resolves celebratory banners for lines and combos', () => {
-    expect(resolveCelebration({ linesCleared: 1, combo: 1, singleWordIdx: 0 }).banner).toBeNull();
-    expect(resolveCelebration({ linesCleared: 2, combo: 1 }).banner?.title).toBe('Круто!');
-    expect(resolveCelebration({ linesCleared: 1, combo: 2 }).banner?.title).toBe('Мурр-классно!');
-    expect(resolveCelebration({ linesCleared: 3, combo: 1 }).banner?.title).toBe('Мяутильно!');
-    expect(resolveCelebration({ linesCleared: 4, combo: 1 }).banner?.title).toBe('Мяувосхитительно!');
-    expect(resolveCelebration({ linesCleared: 1, combo: 8 }).banner?.title).toBe('Котолегенда!');
   });
 
   it('applies matrix and clears completed line', () => {

@@ -8,12 +8,6 @@ export interface ShapeDef {
   readonly minScore: number;
 }
 
-export interface CatPalette {
-  readonly name: string;
-  readonly src: string;
-  readonly particle: readonly string[];
-}
-
 export interface TrayPiece {
   id: number;
   matrix: ShapeMatrix;
@@ -45,22 +39,9 @@ export interface MoveScoring {
   totalDelta: number;
 }
 
-type CelebrationTier = '1' | '2' | '3' | 'mega' | 'record';
-
-export interface CelebrationBanner {
-  title: string;
-  kicker: string;
-  tier: CelebrationTier;
-}
-
-export interface CelebrationResult {
-  smallLabel: string;
-  smallTier: '1' | '2' | '3' | 'mega';
-  banner: CelebrationBanner | null;
-}
-
 export interface LeaderboardEntry {
   id?: string;
+  level?: number;
   name: string;
   score: number;
   maxCombo: number;
@@ -111,6 +92,3 @@ export interface BoardMetrics {
   gapY: number;
   boardRect: DOMRect;
 }
-
-export type NameModalMode = 'onboard' | 'rename';
-export type ModalReturnTarget = 'gameover' | 'leaderboard' | 'settings' | null;

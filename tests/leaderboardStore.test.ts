@@ -7,7 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { Redis, type Requester } from '@upstash/redis';
 import { expect, it } from 'vitest';
-import { PROFILES_KEY, saveRecord, ZSET_KEY } from '../api/_leaderboardStore';
+import { readSnapshot, LEVELS_KEY, PROFILES_KEY, saveRecord, ZSET_KEY } from '../api/_leaderboardStore';
 import { computeCompositeScore } from '../api/_leaderboardLogic';
 
 const installed = ['redis-cli', 'redis-server'].every((bin) => spawnSync(bin, ['--version']).status === 0);
@@ -48,6 +48,30 @@ it.skipIf(!installed)('keeps ownership and best results under concurrent saves',
     });
     expect(Number(await db.zscore(ZSET_KEY, input.playerId))).toBe(computeCompositeScore(704, 6));
     expect(await db.zcard(ZSET_KEY)).toBe(1);
+    const later = { ...input, playerId: '550e8400-e29b-41d4-a716-446655440001', name: 'Лиса', level: 4, completedAt: 2000 };
+    // The earlier completion arrives last after reconnecting.
+    await saveRecord(db, later);
+    await Promise.all([
+      saveRecord(db, { ...input, level: 4, completedAt: 1000 }),
+      saveRecord(db, { ...input, level: 3, score: 800 }),
+    ]);
+    await saveRecord(db, { ...input, name: 'Луна', level: 4 });
+    expect(await db.zcard(ZSET_KEY)).toBe(1);
+    expect(await db.zcard(LEVELS_KEY)).toBe(2);
+    const tied = await readSnapshot(db, input.playerId, true);
+    expect(tied.top.map(p => [p.name, p.level])).toEqual([['Лиса', 4], ['Луна', 4]]);
+    expect(tied.playerRank).toBe(1);
+    expect((await readSnapshot(db, input.playerId)).top[0]).toMatchObject({ score: 800, maxCombo: 6 });
+    expect(await saveRecord(db, { ...input, playerToken: 'c'.repeat(48), level: 9 })).toBe('forbidden');
+    await saveRecord(db, { ...later, level: 5 });
+    expect((await readSnapshot(db, input.playerId, true)).playerRank).toBe(2);
+    for (let i = 2; i < 13; i++) {
+      await saveRecord(db, { ...later, playerId: later.playerId.slice(0, -2) + String(i).padStart(2, '0') });
+    }
+    const outside = await readSnapshot(db, input.playerId, true);
+    expect(outside.top).toHaveLength(10);
+    expect(outside.top.some(p => p.id === input.playerId)).toBe(false);
+    expect(outside.playerRank).toBe(2);
   } finally {
     server.kill('SIGTERM');
     await exit;

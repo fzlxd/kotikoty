@@ -1,13 +1,13 @@
 {
   "name": "kotikoty",
   "short_name": "kotikoty",
-  "description": "Уютный пазл 8×8 с котиками, комбо-баннерами, мыльными пузыриками и таблицей лидеров",
+  "description": "Головоломка 8×8. Собирай линии и фигуры в открытой коробке.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#f2ebff",
-  "background_color": "#f2ebff",
+  "theme_color": "#c9e6f7",
+  "background_color": "#c9e6f7",
   "icons": [
     {
       "src": "./icons/icon-192.png",

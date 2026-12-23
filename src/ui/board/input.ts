@@ -30,7 +30,7 @@ interface DragState {
 
 export function bindBoardInput(
   match: Match, board: BoardView, audio: AudioManager, nativeBridge: NativeBridge,
-  placePiece: (slot: number, row: number, col: number) => void, onResize: () => void,
+  placePiece: (slot: number, row: number, col: number) => void,
 ) {
   const { grid, tray } = match;
   const { getBoardMetrics } = board;
@@ -140,7 +140,6 @@ export function bindBoardInput(
       selectedSlot = null;
       syncTraySelection();
     }
-    audio.sfx.pick();
     nativeBridge.hapticPick();
     dragState.pieceEl.classList.remove('pressing', 'tray-return', 'tray-spawn');
     dragState.pieceEl.classList.add('dragging');
@@ -210,7 +209,7 @@ export function bindBoardInput(
 
     if (!state.moved) {
       selectedSlot = selectedSlot === state.slotIndex ? null : state.slotIndex;
-      audio.sfx.select();
+      audio.sfx.uiClick();
       nativeBridge.hapticUiTap();
       clearPreview();
       syncTraySelection();
@@ -238,7 +237,6 @@ export function bindBoardInput(
   function rejectPlacement(slot: number): void {
     clearPreview();
     traySlotEls[slot].classList.add('rejected');
-    audio.sfx.invalid();
     nativeBridge.hapticInvalid();
   }
 
@@ -316,7 +314,6 @@ export function bindBoardInput(
     board.invalidateMetrics();
     cancelDrag();
     clearPreview();
-    onResize();
     renderTray();
   }
 
@@ -359,7 +356,6 @@ export function bindBoardInput(
 
   return {
     renderTray, cancel, deselect,
-    get dragging() { return Boolean(dragState?.moved); },
     get busy() { return Boolean(dragState || selectedSlot !== null); },
     escape() {
       if (dragState?.moved) returningSlotIndex = dragState.slotIndex;

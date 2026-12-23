@@ -9,12 +9,6 @@ interface PendingAction {
 export class GameTimers {
   private readonly pending = new Set<PendingAction>();
   private readonly holds = new Set<'background' | 'modal'>();
-  private pausedAt = 0;
-  private totalPause = 0;
-
-  now(): number {
-    return (this.holds.size ? this.pausedAt : performance.now()) - this.totalPause;
-  }
 
   schedule(run: () => void, delay: number): void {
     const action = { run, remaining: delay, dueAt: 0 };
@@ -34,16 +28,15 @@ export class GameTimers {
     const held = this.holds.size > 0;
     this.holds.add(reason);
     if (held) return;
-    this.pausedAt = performance.now();
+    const pausedAt = performance.now();
     for (const action of this.pending) {
       clearTimeout(action.handle);
-      action.remaining = Math.max(0, action.dueAt - this.pausedAt);
+      action.remaining = Math.max(0, action.dueAt - pausedAt);
     }
   }
 
   resume(reason: 'background' | 'modal' = 'background'): void {
     if (!this.holds.delete(reason) || this.holds.size) return;
-    this.totalPause += performance.now() - this.pausedAt;
     for (const action of this.pending) this.arm(action);
   }
 

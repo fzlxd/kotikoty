@@ -1,15 +1,13 @@
 import type { AudioManager } from '../engine/audio';
-import type { FxManager } from '../engine/fx';
 import type { GameTimers } from '../engine/gameTimers';
 import { pauseDialog } from './elements';
 
 const resumeBtn = document.getElementById('resume-btn')!;
 
 export function bindLifecycle(
-  audio: AudioManager, fx: FxManager, gameTimers: GameTimers,
-  cancelInput: () => void, syncScore: () => void,
+  audio: AudioManager, gameTimers: GameTimers,
+  cancelInput: () => void, inGame: () => boolean,
 ) {
-  let splashReady = false;
 
   // Block Safari pinch zoom, multi-touch zoom, and double-tap zoom across non-input surfaces
   const preventZoomGesture = (e: Event): void => {
@@ -49,18 +47,15 @@ export function bindLifecycle(
   function pauseForBackground(): void {
     audio.suspendForBackground();
     cancelInput();
-    fx.clearTrails();
-    if (!splashReady || pauseDialog.open) return;
+    if (!inGame() || pauseDialog.open) return;
     gameTimers.pause();
-    fx.setPaused(true);
-    syncScore();
     document.body.classList.add('is-paused');
     pauseDialog.showModal();
   }
 
   function onForeground(): void {
     if (document.hidden) return;
-    if (!splashReady) audio.clearBackgroundState();
+    if (!inGame()) audio.clearBackgroundState();
     if (pauseDialog.open) resumeBtn.focus({ preventScroll: true });
   }
 
@@ -81,12 +76,6 @@ export function bindLifecycle(
     pauseDialog.close();
     document.body.classList.remove('is-paused');
     audio.resumeFromBackground({ fromGesture: true });
-    fx.setPaused(false);
     gameTimers.resume();
   });
-
-  return function startFromGesture() {
-    splashReady = true;
-    audio.unlockFromGesture();
-  };
 }

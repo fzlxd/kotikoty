@@ -40,7 +40,6 @@ interface AudioManagerOptions {
 export interface AudioManager {
   ensureAudio(): AudioContext | null;
   unlockFromGesture(): void;
-  prepareUnlock(): void;
   clearBackgroundState(): void;
   tryStartBgm(): void;
   pauseBgm(): void;
@@ -692,7 +691,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl, i
     handleGestureUnlock(bgmRequested && getMusicVolume() > 0 && !isMusicMuteClick);
   }
 
-  // Explicit start from a trusted activation (e.g. splash «Играть» button click):
+  // Explicit start from a trusted activation (e.g. mode selection):
   // marks BGM as requested and unlocks + starts audio synchronously inside the gesture.
   function unlockFromGesture(): void {
     if (isPlaybackBlocked()) return;
@@ -815,7 +814,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl, i
         }
         if (bgmAudioEl && bgmAudioEl.paused) {
           bgmAudioEl.play().then(() => {
-            if (isPageHidden()) bgmAudioEl.pause();
+            if (isPageHidden() || getMusicVolume() <= 0) bgmAudioEl.pause();
             else maybeDisarmAudioUnlock();
           }).catch(armAudioUnlock);
         }
@@ -826,7 +825,7 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl, i
     armAudioUnlock();
     if (bgmAudioEl && bgmAudioEl.paused) {
       bgmAudioEl.play().then(() => {
-        if (isPageHidden()) {
+        if (isPageHidden() || getMusicVolume() <= 0) {
           bgmAudioEl.pause();
           return;
         }
@@ -851,12 +850,6 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl, i
     if (getMusicVolume() <= 0) bgmRequested = false;
     if (isPlaybackBlocked() || !hasAnyAudioEnabled()) {
       disarmAudioUnlock();
-    }
-  }
-
-  function prepareUnlock(): void {
-    if (!isPlaybackBlocked() && hasAnyAudioEnabled()) {
-      armAudioUnlock();
     }
   }
 
@@ -1018,7 +1011,6 @@ export function createAudioManager({ getMusicVolume, getSfxVolume, bgmAudioEl, i
   return {
     ensureAudio,
     unlockFromGesture,
-    prepareUnlock,
     clearBackgroundState,
     tryStartBgm,
     pauseBgm,

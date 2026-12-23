@@ -1,6 +1,4 @@
 import type {
-  CelebrationBanner,
-  CelebrationResult,
   ClearGroup,
   FullLines,
   Grid,
@@ -8,7 +6,7 @@ import type {
   MoveScoring,
   ShapeMatrix,
 } from '../types/game';
-import { ALL_CLEAR_BONUS, GRID_SIZE, SINGLE_CLEAR_WORDS, TOP_BANNERS } from './constants';
+import { ALL_CLEAR_BONUS, GRID_SIZE } from './constants';
 
 export function createEmptyGrid(): Grid {
   return Array.from({ length: GRID_SIZE }, () => Array<number | null>(GRID_SIZE).fill(null));
@@ -225,102 +223,4 @@ export function calculateMoveScoring({
     allClearBonus,
     totalDelta: safePlaced + lineBonus + allClearBonus,
   };
-}
-
-export function resolveCelebration({
-  linesCleared,
-  combo,
-  singleWordIdx = 0,
-}: {
-  linesCleared: number;
-  combo: number;
-  singleWordIdx?: number;
-}): CelebrationResult {
-  const lineDescriptor = linesCleared === 2 ? 'Двойная линия'
-    : linesCleared === 3 ? 'Тройная линия'
-      : linesCleared === 4 ? '4 линии разом'
-        : linesCleared >= 5 ? `${linesCleared} линий разом`
-          : '';
-
-  const smallLabel = linesCleared === 1 && combo <= 1
-    ? SINGLE_CLEAR_WORDS[singleWordIdx % SINGLE_CLEAR_WORDS.length]
-    : linesCleared === 2 && combo <= 1
-      ? 'Двойной!'
-      : linesCleared === 3 && combo <= 1
-        ? 'Тройной!'
-        : linesCleared >= 4 && combo <= 1
-          ? 'Мега!'
-          : combo >= 2
-            ? `Комбо ×${combo}`
-            : '';
-
-  const smallTier: CelebrationResult['smallTier'] = (linesCleared >= 4 || combo >= 5) ? 'mega'
-    : (linesCleared === 3 || combo >= 3) ? '3'
-      : (linesCleared === 2 || combo === 2) ? '2'
-        : '1';
-
-  let banner: CelebrationBanner | null = null;
-  if (linesCleared >= 5) {
-    banner = {
-      title: TOP_BANNERS.ULTRA.title,
-      kicker: combo >= 2 ? `Комбо ×${combo} • ${lineDescriptor}` : TOP_BANNERS.ULTRA.kicker,
-      tier: TOP_BANNERS.ULTRA.tier,
-    };
-  } else if (linesCleared === 4) {
-    banner = {
-      title: TOP_BANNERS.MEGA.title,
-      kicker: combo >= 2 ? `Комбо ×${combo} • ${lineDescriptor}` : TOP_BANNERS.MEGA.kicker,
-      tier: TOP_BANNERS.MEGA.tier,
-    };
-  } else if (combo >= 8) {
-    banner = {
-      title: 'Котолегенда!',
-      kicker: lineDescriptor ? `Комбо ×${combo} • ${lineDescriptor}` : `Комбо ×${combo}`,
-      tier: 'mega',
-    };
-  } else if (combo >= 6) {
-    banner = {
-      title: TOP_BANNERS.COMBO_6.title,
-      kicker: lineDescriptor ? `Комбо ×${combo} • ${lineDescriptor}` : `Комбо ×${combo}`,
-      tier: TOP_BANNERS.COMBO_6.tier,
-    };
-  } else if (combo === 5) {
-    banner = {
-      title: TOP_BANNERS.COMBO_5.title,
-      kicker: lineDescriptor ? `Комбо ×5 • ${lineDescriptor}` : TOP_BANNERS.COMBO_5.kicker,
-      tier: TOP_BANNERS.COMBO_5.tier,
-    };
-  } else if (combo === 4) {
-    banner = {
-      title: TOP_BANNERS.COMBO_4.title,
-      kicker: lineDescriptor ? `Комбо ×4 • ${lineDescriptor}` : TOP_BANNERS.COMBO_4.kicker,
-      tier: TOP_BANNERS.COMBO_4.tier,
-    };
-  } else if (linesCleared === 3) {
-    banner = {
-      title: TOP_BANNERS.TRIPLE.title,
-      kicker: combo >= 2 ? `Комбо ×${combo} • ${lineDescriptor}` : TOP_BANNERS.TRIPLE.kicker,
-      tier: TOP_BANNERS.TRIPLE.tier,
-    };
-  } else if (combo === 3) {
-    banner = {
-      title: TOP_BANNERS.COMBO_3.title,
-      kicker: lineDescriptor ? `Комбо ×3 • ${lineDescriptor}` : TOP_BANNERS.COMBO_3.kicker,
-      tier: TOP_BANNERS.COMBO_3.tier,
-    };
-  } else if (linesCleared === 2) {
-    banner = {
-      title: TOP_BANNERS.DOUBLE.title,
-      kicker: combo >= 2 ? `Комбо ×${combo} • ${lineDescriptor}` : TOP_BANNERS.DOUBLE.kicker,
-      tier: TOP_BANNERS.DOUBLE.tier,
-    };
-  } else if (combo === 2) {
-    banner = {
-      title: TOP_BANNERS.COMBO_2.title,
-      kicker: TOP_BANNERS.COMBO_2.kicker,
-      tier: TOP_BANNERS.COMBO_2.tier,
-    };
-  }
-
-  return { smallLabel, smallTier, banner };
 }

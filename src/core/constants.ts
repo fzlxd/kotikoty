@@ -1,9 +1,8 @@
-import type { CatPalette, CelebrationBanner, ShapeDef } from '../types/game';
+import type { ShapeDef } from '../types/game';
 
 export const GRID_SIZE = 8;
 export const ALL_CLEAR_BONUS = 360;
 export const COMBO_GRACE_MOVES = 3;
-export const MAX_BUBBLES = 150;
 
 export const DEFAULT_MUSIC_VOL = 0.55;
 export const DEFAULT_SFX_VOL = 0.55;
@@ -13,6 +12,7 @@ export const USER_RESET_EPOCH = '2026-12-20-1';
 
 export const STORAGE_KEYS = Object.freeze({
   BEST: 'kotikoty_best_v2',
+  GUEST_COMBO: 'kotikoty_guest_combo_v1',
   LEGACY_BEST: 'kotikoty_block_blast_best_v1',
   PLAYER_NAME: 'kotikoty_player_name_v1',
   PLAYER_AVATAR: 'kotikoty_player_avatar_v1',
@@ -32,35 +32,13 @@ export const ASSET_PATHS = Object.freeze({
   PLACE_SFX: './assets/audio/place.wav',
 });
 
-export const CAT_PALETTES: readonly CatPalette[] = Object.freeze([
-  { name: 'Серый кот', src: './assets/images/cats/cat-grey.png', particle: ['#D0D5E2', '#9EA4B8', '#F4C668', '#FFFFFF'] },
-  { name: 'Рыжий кот', src: './assets/images/cats/cat-orange.png', particle: ['#FFD3A5', '#F4A25B', '#FFE8C2', '#FFFFFF'] },
-  { name: 'Чёрный кот', src: './assets/images/cats/cat-black.png', particle: ['#8D88A8', '#524D6B', '#C9B8FF', '#F2D06B'] },
-  { name: 'Голубой кот', src: './assets/images/cats/cat-blue.png', particle: ['#C3EAFF', '#76C1F0', '#96E8CF', '#FFFFFF'] },
-  { name: 'Лавандовый кот', src: './assets/images/cats/cat-lavender.png', particle: ['#DFD0FF', '#B494F5', '#C2D8FF', '#FFFFFF'] },
-]);
+export const TILE_NAMES = ['Круг', 'Треугольник', 'Квадрат', 'Ромб', 'Звезда'] as const;
 
 export const RANDOM_CAT_NAMES: readonly string[] = Object.freeze([
   'Мурзик', 'Пушок', 'Снежок', 'Барсик', 'Ириска', 'Клёпа',
   'Карамель', 'Пломбир', 'Тимоша', 'Алиса', 'Марсик', 'Бусинка',
   'Шустрик', 'Лапка', 'Кокос', 'Симба', 'Милка', 'Огонёк',
 ]);
-
-export const SINGLE_CLEAR_WORDS: readonly string[] = Object.freeze(['Мяу!', 'Чисто!', 'Супер!', 'Отлично!']);
-
-export const TOP_BANNERS: Readonly<Record<string, CelebrationBanner>> = Object.freeze({
-  DOUBLE: { title: 'Круто!', kicker: 'Двойная линия', tier: '2' },
-  TRIPLE: { title: 'Мяутильно!', kicker: 'Тройная линия', tier: '3' },
-  MEGA: { title: 'Мяувосхитительно!', kicker: 'Мега-очистка', tier: 'mega' },
-  ULTRA: { title: 'Абсолютный Мяу!', kicker: 'Ультра-очистка', tier: 'mega' },
-  COMBO_2: { title: 'Мурр-классно!', kicker: 'Комбо ×2', tier: '2' },
-  COMBO_3: { title: 'Круто!', kicker: 'Комбо ×3', tier: '2' },
-  COMBO_4: { title: 'Мяутильно!', kicker: 'Комбо ×4', tier: '3' },
-  COMBO_5: { title: 'Пушисто круто!', kicker: 'Комбо ×5', tier: '3' },
-  COMBO_6: { title: 'Мяувосхитительно!', kicker: 'Комбо ×6', tier: 'mega' },
-  ALL_CLEAR: { title: 'Идеальная очистка!', kicker: 'Всё поле чисто • +360', tier: 'mega' },
-  NEW_RECORD: { title: 'Новый рекорд!', kicker: 'Корона твоя 👑', tier: 'record' },
-});
 
 // Fixed orientations, unlocked by score
 export const SHAPES: readonly ShapeDef[] = Object.freeze([

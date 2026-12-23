@@ -61,7 +61,7 @@ try {
       await wait(450);
       await sample('music', () => {}, 20000);
       await sample('mix', () => {
-        fx.place(); fx.newBest(); fx.clear(5, 8); fx.allClear(); fx.trayRefill();
+        fx.place(); fx.uiClick(); fx.clear(5, 8);
       }, 1600);
       audio.suspendForBackground();
       await wait(200);

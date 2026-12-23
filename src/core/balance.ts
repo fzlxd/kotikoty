@@ -100,7 +100,7 @@ function evaluateHandSolvability(pieces: readonly TrayPiece[], targetGrid: Grid,
   return { solvable, clears: false };
 }
 
-function shuffledCatColors(): number[] {
+function shuffledColors(): number[] {
   const colors = [0, 1, 2, 3, 4];
   for (let i = colors.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -142,7 +142,7 @@ export function generateBalancedTray({
       }
       shapes.push(pick);
     }
-    const colors = shuffledCatColors();
+    const colors = shuffledColors();
     const hand = shapes.map((s, i) => makePiece(s, colors[i]));
 
     const check = evaluateHandSolvability(hand, grid, preferClear);
@@ -159,7 +159,7 @@ export function generateBalancedTray({
   // Rescue fallback on crowded boards: prefer fitting shapes while keeping genuine game-overs possible
   const fittingPool = SHAPES.filter((s) => score >= s.minScore && canFitAnywhere(s.matrix, grid));
   if (fittingPool.length > 0 && occupancy >= 0.5) {
-    const colors = shuffledCatColors();
+    const colors = shuffledColors();
     const chosen: ShapeDef[] = [];
     for (let i = 0; i < 3; i++) {
       const uniquePool = fittingPool.filter((s) => !chosen.includes(s));
@@ -171,6 +171,6 @@ export function generateBalancedTray({
   }
 
   if (bestPartial) return bestPartial;
-  const colors = shuffledCatColors();
+  const colors = shuffledColors();
   return [0, 1, 2].map((i) => makePiece(pickWeightedShape(score, occupancy), colors[i]));
 }
