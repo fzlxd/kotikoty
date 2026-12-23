@@ -1,5 +1,6 @@
 /* Piece Tray (3D puffy clay dock — zero backdrop-filter) */
 .tray {
+  position: relative;
   width: 100%;
   max-width: max(328px, calc(var(--board-size) + var(--board-pad) * 2 + 4px));
   height: clamp(108px, 16.5vh, 136px);
@@ -157,4 +158,44 @@
   0%, 100% { transform: translateX(0); }
   25%, 75% { transform: translateX(-3px); }
   50% { transform: translateX(3px); }
+}
+
+#shelf-hint, [data-mode="shelves"] .tray-slot { display: none; }
+[data-mode="shelves"] #shelf-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  grid-column: 1 / -1;
+  gap: 6px;
+  font-weight: 900;
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+#forecast {
+  display: grid;
+  width: min(100%, 336px);
+  grid-template-columns: repeat(8, 1fr);
+  gap: var(--board-gap);
+}
+#forecast > * { aspect-ratio: 1; height: auto; }
+#forecast span { border: 2px dashed #c0b4e6; border-radius: 25%; }
+
+#no-moves:empty { display: none; }
+.app-shell:has(#no-moves:not(:empty)) ~ #bubble-canvas { visibility: hidden; }
+#no-moves:not(:empty) {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  padding: 7px 12px;
+  border: 2px solid white;
+  border-radius: 20px;
+  background: var(--action-gradient);
+  box-shadow: 0 3px 0 #7760bb, var(--shadow-soft);
+  color: white;
+  font-size: clamp(13px, 3.8vw, 17px);
+  font-weight: 900;
+  text-align: center;
 }

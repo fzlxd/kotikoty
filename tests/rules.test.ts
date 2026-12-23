@@ -13,8 +13,8 @@ import {
 import { ALL_CLEAR_BONUS, GRID_SIZE, SHAPES } from '../src/core/constants';
 
 describe('rules', () => {
-  it('covers all 37 shapes at every origin, including internal gaps and the last row/column', () => {
-    expect(new Set(SHAPES.map(s => JSON.stringify(s.matrix))).size).toBe(37);
+  it('covers all 39 shapes at every origin, including internal gaps and the last row/column', () => {
+    expect(new Set(SHAPES.map(s => JSON.stringify(s.matrix))).size).toBe(39);
     const grid = createEmptyGrid();
     for (const { matrix } of SHAPES) {
       for (let r = -1; r <= GRID_SIZE; r++) for (let c = -1; c <= GRID_SIZE; c++) {

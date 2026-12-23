@@ -1,4 +1,5 @@
 import type { AudioSettings, LeaderboardEntry } from '../types/game';
+import type { Checkpoint, Mode } from '../core/match';
 import {
   CAT_PALETTES,
   DEFAULT_HAPTICS_ENABLED,
@@ -360,4 +361,37 @@ export function loadHapticsEnabled(): boolean {
 
 export function saveHapticsEnabled(enabled: boolean): void {
   writeStorageString(STORAGE_KEYS.HAPTICS_ENABLED, String(Boolean(enabled)));
+}
+
+// Each level owns a separate slot. A classic run never crosses this boundary.
+export function localRuns() {
+  const session = new Map<string, Checkpoint | null>();
+  return {
+    load(mode: Mode, level: number) {
+      if (mode === 'classic') return null;
+      const key = `kotikoty_run_${mode}_${level}_v1`;
+      return session.has(key) ? session.get(key) : unwrapSignedPayload<Checkpoint>(readStorageString(key)).data;
+    },
+    save(mode: Mode, level: number, run: Checkpoint | null) {
+      if (mode === 'classic') return;
+      const key = `kotikoty_run_${mode}_${level}_v1`;
+      session.set(key, run);
+      if (run) writeStorageString(key, wrapSignedPayload(run));
+      else removeStorageKey(key);
+    },
+  };
+}
+
+// Additional modes stay local. Keep progress in memory when storage is denied.
+export function localProgress(key: 'journey' | 'sprint' | 'shelves' | 'stage') {
+  const name = 'kotikoty_' + key + '_v1';
+  const stored = readStorageNumber(name, 0);
+  let value = isValidScoreNumber(stored) ? stored : 0;
+  return {
+    get value() { return value; },
+    save(next: number) {
+      value = next;
+      writeStorageString(name, next);
+    },
+  };
 }

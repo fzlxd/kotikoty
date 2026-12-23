@@ -3,7 +3,7 @@ import { canFitAnywhere, canPlace, findTapPlacement } from '../../core/rules';
 import type { BoardMetrics, GridCoord, TrayPiece } from '../../types/game';
 import type { AudioManager } from '../../engine/audio';
 import type { NativeBridge } from '../../platform/nativeBridge';
-import { createCatTileElement } from '../renderer';
+import { createPieceGrid } from '../renderer';
 import { createPreview } from './preview';
 import { createTrayView } from './tray';
 import type { BoardView } from './view';
@@ -57,27 +57,6 @@ export function bindBoardInput(
   }
 
   // Drag-and-Drop (1:1 board scale) + Click-to-Select fallback
-  function buildDragVisual(piece: TrayPiece, metrics: BoardMetrics): HTMLDivElement {
-    const el = document.createElement('div');
-    el.className = 'drag-piece';
-    el.style.gridTemplateColumns = `repeat(${piece.cols}, ${metrics.cellW}px)`;
-    el.style.gridTemplateRows = `repeat(${piece.rows}, ${metrics.cellH}px)`;
-    el.style.gap = `${metrics.gapX}px`;
-
-    for (let r = 0; r < piece.rows; r++) {
-      for (let c = 0; c < piece.cols; c++) {
-        if (piece.matrix[r][c]) {
-          el.appendChild(createCatTileElement(piece.color, { includeShine: true }));
-        } else {
-          const gapEl = document.createElement('div');
-          gapEl.className = 'piece-gap';
-          el.appendChild(gapEl);
-        }
-      }
-    }
-    return el;
-  }
-
   function computeDropCoords(piece: TrayPiece, clientX: number, clientY: number, liftY: number, metrics: BoardMetrics) {
     const pieceW = piece.cols * metrics.cellW + (piece.cols - 1) * metrics.gapX;
     const pieceH = piece.rows * metrics.cellH + (piece.rows - 1) * metrics.gapY;
@@ -165,7 +144,7 @@ export function bindBoardInput(
     nativeBridge.hapticPick();
     dragState.pieceEl.classList.remove('pressing', 'tray-return', 'tray-spawn');
     dragState.pieceEl.classList.add('dragging');
-    const floatingEl = buildDragVisual(dragState.piece, dragState.metrics);
+    const floatingEl = createPieceGrid(dragState.piece, 'drag-piece', dragState.metrics);
     dragLayerEl.replaceChildren(floatingEl);
     dragState.floatingEl = floatingEl;
     positionDrag(clientX, clientY);
@@ -190,6 +169,7 @@ export function bindBoardInput(
 
   function cleanupDragListeners(): void {
     if (dragState && dragState.captureEl) {
+      dragState.captureEl.removeEventListener('lostpointercapture', onGlobalPointerCancel);
       try {
         if (dragState.captureEl.hasPointerCapture?.(dragState.pointerId)) {
           dragState.captureEl.releasePointerCapture(dragState.pointerId);
@@ -215,8 +195,14 @@ export function bindBoardInput(
   function onGlobalPointerUp(e: PointerEvent): void {
     if (!dragState || e.pointerId !== dragState.pointerId) return;
     const state = dragState;
-    // A fast release may arrive without a final pointermove.
+    // A coalesced gesture can arrive as down/up with no move at all.
+    if (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight) {
+      return onGlobalPointerCancel(e);
+    }
     if (state.moved) positionDrag(e.clientX, e.clientY);
+    else if (Math.hypot(e.clientX - state.startX, e.clientY - state.startY) >= state.dragThreshold) {
+      activateDrag(e.clientX, e.clientY);
+    }
     cleanupDragListeners();
     dragLayerEl.replaceChildren();
     state.pieceEl.classList.remove('pressing');
@@ -236,7 +222,6 @@ export function bindBoardInput(
     } else {
       rejectPlacement(state.slotIndex);
       returningSlotIndex = state.slotIndex;
-      clearPreview();
       renderTray();
     }
   }
@@ -251,6 +236,7 @@ export function bindBoardInput(
   }
 
   function rejectPlacement(slot: number): void {
+    clearPreview();
     traySlotEls[slot].classList.add('rejected');
     audio.sfx.invalid();
     nativeBridge.hapticInvalid();
@@ -271,9 +257,10 @@ export function bindBoardInput(
     audio.ensureAudio();
 
     const metrics = getBoardMetrics();
-    // In landscape the tray sits beside the board. Leave room to reach the last row.
-    const roomBelow = window.innerHeight - metrics.boardRect.bottom;
-    const liftY = e.pointerType === 'touch' ? -Math.max(0, Math.min(76, roomBelow)) : -14;
+    // Keep even the last row's magnetic edge above the slots. Landscape uses the screen edge.
+    const trayGap = traySlotEls[0].getBoundingClientRect().top - metrics.boardRect.bottom;
+    const room = trayGap > 0 ? trayGap - metrics.stepY * 0.2 : innerHeight - metrics.boardRect.bottom;
+    const liftY = e.pointerType === 'touch' ? -Math.max(0, Math.min(76, room)) : -14;
 
     // Defer drag sprite creation & lift until movement crosses touch-slop threshold so taps never jitter
     dragState = {
@@ -301,6 +288,7 @@ export function bindBoardInput(
 
     pieceEl.classList.add('pressing');
 
+    captureEl?.addEventListener('lostpointercapture', onGlobalPointerCancel);
     window.addEventListener('pointermove', onGlobalPointerMove, { passive: false });
     window.addEventListener('pointerup', onGlobalPointerUp);
     window.addEventListener('pointercancel', onGlobalPointerCancel);
@@ -310,7 +298,7 @@ export function bindBoardInput(
   const trayEl = document.getElementById('tray');
   traySlotEls.forEach((slotEl, idx) => {
     slotEl.addEventListener('animationend', (event) => {
-      if (event.animationName === 'rejectMove') slotEl.classList.remove('rejected');
+      if (event.target === slotEl) slotEl.classList.remove('rejected');
     });
     slotEl.addEventListener('pointerdown', (e) => {
       const pieceEl = slotEl.querySelector<HTMLDivElement>('.tray-piece');

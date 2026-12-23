@@ -416,3 +416,31 @@
   #banner-layer { width: 100%; }
   .top-banner-title { font-size: 16px; }
 }
+
+@media (max-height: 560px) {
+  #modes-btn { height: 29px; padding: 1px; border-radius: 11px; }
+  #modes-btn span { display: none; }
+  #forecast { max-width: 240px; }
+  [data-mode="shelves"] #shelf-hint { gap: 3px; font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell *, .app-shell *::after, .drag-piece *, .modal-card {
+    transition: none !important;
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+  .app-shell .cell.clearing .cat-tile { opacity: 0.4; animation: none; }
+  .app-shell .cell.clearing::after { animation: none; opacity: 0.5; }
+  .app-shell .callout, .app-shell .top-banner {
+    animation: quiet-reward 1.1s linear forwards;
+    animation-duration: 1.1s !important;
+  }
+  .app-shell .tray-slot.rejected, .app-shell .cell.blocked {
+    animation: quiet-reward 260ms linear;
+    animation-duration: 260ms !important;
+    outline: 2px dashed var(--invalid);
+  }
+  @keyframes quiet-reward { 85% { opacity: 1; } 100% { opacity: 0; } }
+}

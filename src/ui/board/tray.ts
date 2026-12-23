@@ -1,25 +1,13 @@
 import type { Match } from '../../core/match';
 import { canFitAnywhere } from '../../core/rules';
 import type { TrayPiece } from '../../types/game';
-import { createCatTileElement } from '../renderer';
+import { createPieceGrid } from '../renderer';
 import { traySlotEls } from '../elements';
 
 function createPiece(piece: TrayPiece, slot: number): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = 'tray-piece tray-spawn';
+  const el = createPieceGrid(piece, 'tray-piece tray-spawn');
   el.dataset.slot = String(slot);
   el.style.setProperty('--spawn-delay', `${slot * 65}ms`);
-  for (const row of piece.matrix) {
-    for (const filled of row) {
-      if (filled) {
-        el.appendChild(createCatTileElement(piece.color, { includeShine: false }));
-      } else {
-        const gap = document.createElement('div');
-        gap.className = 'piece-gap';
-        el.appendChild(gap);
-      }
-    }
-  }
   return el;
 }
 

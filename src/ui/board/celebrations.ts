@@ -1,5 +1,5 @@
-import { ALL_CLEAR_BONUS, GRID_SIZE, TOP_BANNERS } from '../../core/constants';
-import type { Placement } from '../../core/match';
+import { CAT_PALETTES, GRID_SIZE, TOP_BANNERS } from '../../core/constants';
+import type { Match, Placement } from '../../core/match';
 import type { CelebrationResult } from '../../types/game';
 import type { FxManager } from '../../engine/fx';
 import type { GameTimers } from '../../engine/gameTimers';
@@ -10,7 +10,7 @@ import { boardFrameEl, boardEl } from '../elements';
 const bannerLayerEl = document.getElementById('banner-layer');
 const calloutsLayerEl = document.getElementById('callouts-layer')!;
 
-export function createCelebrations(board: BoardView, fx: FxManager, gameTimers: GameTimers) {
+export function createCelebrations(match: Match, board: BoardView, fx: FxManager, gameTimers: GameTimers) {
   const { cellEls, getBoardMetrics } = board;
   boardFrameEl?.addEventListener('animationend', (event) => {
     if (event.target === boardFrameEl) boardFrameEl?.classList.remove('board-pop', 'board-mega');
@@ -23,17 +23,24 @@ export function createCelebrations(board: BoardView, fx: FxManager, gameTimers: 
     });
     if (suppressNewRecordBanner) {
       gameTimers.schedule(() => {
-        showTopBanner(bannerLayerEl, TOP_BANNERS.NEW_RECORD);
+        if (!bannerLayerEl?.firstChild) showTopBanner(bannerLayerEl, TOP_BANNERS.NEW_RECORD);
       }, 1520);
     } else {
       showTopBanner(bannerLayerEl, TOP_BANNERS.NEW_RECORD);
     }
   }
 
-  function clear(move: Placement, combo: number, celebration: CelebrationResult): void {
+  function clear(move: Placement, combo: number, celebration: CelebrationResult): number {
     const { groups: clearGroups, lines: linesCleared } = move;
     if (celebration.banner) showTopBanner(bannerLayerEl, celebration.banner);
+    const placed = move.cells[0];
+    const color = placed ? match.grid[placed.r][placed.c] : null;
+    const palette = color === null ? ['#a1f2eb', '#62d8c8', '#ffffff'] : CAT_PALETTES[color].particle;
+    boardEl.style.setProperty('--flash-color', palette[1]);
     const metrics = getBoardMetrics();
+    const target = match.goal?.cat;
+    const badge = target != null && !fx.reduced ? document.querySelector('#goal-label img')?.getBoundingClientRect() : null;
+    let flights = 0;
     boardFrameEl?.classList.remove('board-pop', 'board-mega');
     if (linesCleared >= 3 || combo >= 4) {
       triggerElementAnim(boardFrameEl, 'board-mega');
@@ -59,20 +66,33 @@ export function createCelebrations(board: BoardView, fx: FxManager, gameTimers: 
         const dx = (group.centerC - c) * metrics.stepX;
         const dy = (group.centerR - r) * metrics.stepY;
         const dist = Math.hypot(r - group.centerR, c - group.centerC);
-        const delayMs = Math.round((1 - dist / maxDist) * 150);
+        const delayMs = Math.round((1 - dist / maxDist) * 90);
         const zBias = Math.round((1 - dist / maxDist) * 4);
 
+        if (badge && match.grid[r][c] === target && flights < 6) {
+          const star = document.createElement('span');
+          star.className = 'goal-star';
+          star.textContent = '★';
+          const x = c * metrics.stepX + metrics.cellW / 2;
+          const y = r * metrics.stepY + metrics.cellH / 2;
+          star.style.left = `${x}px`;
+          star.style.top = `${y}px`;
+          star.style.setProperty('--fly-x', `${badge.left + badge.width / 2 - metrics.originX - x}px`);
+          star.style.setProperty('--fly-y', `${badge.top + badge.height / 2 - metrics.originY - y}px`);
+          star.style.animationDelay = `${flights++ * 14}ms`;
+          star.addEventListener('animationend', () => star.remove(), { once: true });
+          calloutsLayerEl.append(star);
+        }
         cell.classList.remove('just-placed');
         cell.style.setProperty('--clear-dx', `${dx.toFixed(1)}px`);
         cell.style.setProperty('--clear-dy', `${dy.toFixed(1)}px`);
         cell.style.setProperty('--clear-delay', `${delayMs}ms`);
-        cell.style.setProperty('--clear-dur', '310ms');
         cell.style.setProperty('--clear-z', String(zBias));
         cell.classList.add('clearing');
       });
 
       gameTimers.schedule(() => {
-        fx.spawnCenterRing(centerX, centerY, Math.min(metrics.cellW * 1.45, 78));
+        fx.spawnCenterRing(centerX, centerY, Math.min(metrics.cellW * 1.45, 78), palette[1]);
         fx.spawnSoapBubbles(centerX, centerY, 14 + linesCleared * 4, {
           spread: Math.min(metrics.cellW * 0.55, 28),
           minR: 6,
@@ -96,26 +116,31 @@ export function createCelebrations(board: BoardView, fx: FxManager, gameTimers: 
           maxLifeMin: 0.7,
           maxLifeMax: 1.2,
         });
-      }, 345);
+      }, 280);
     });
 
-    // Points popup appears right at the bubble convergence center synced with the burst
+    // One burst per move, including intersections and parallel clears.
     gameTimers.schedule(() => {
+      if (linesCleared > 1 || combo > 1) {
+        fx.spawnStars(metrics.boardRect.width * popupXPercent / 100, metrics.boardRect.height * popupYPercent / 100,
+          Math.min(24, 6 + linesCleared * 4 + combo), palette);
+      }
       showCenterCallout(
         calloutsLayerEl,
-        `+${move.points}`,
+        `+${move.points - move.cells.length}`,
         celebration.smallLabel,
         popupXPercent,
         popupYPercent,
         celebration.smallTier,
       );
     }, 205);
+    return flights ? 480 : 320;
   }
 
   function allClear(): void {
     triggerElementAnim(boardFrameEl, 'board-mega');
-    fx.spawnAllClearCelebration();
     const bRect = boardEl.getBoundingClientRect();
+    fx.spawnStars(bRect.width / 2, bRect.height / 2, 42, ['#C3EAFF', '#DFD0FF', '#FFD3A5', '#FFFFFF', '#F6C868']);
     fx.spawnCenterRing(bRect.left + bRect.width / 2, bRect.top + bRect.height / 2, bRect.width * 0.42);
     fx.spawnSoapBubbles(bRect.left + bRect.width / 2, bRect.top + bRect.height / 2, 28, {
       spread: 36,
@@ -127,8 +152,6 @@ export function createCelebrations(board: BoardView, fx: FxManager, gameTimers: 
       maxLifeMin: 0.9,
       maxLifeMax: 1.5,
     });
-    calloutsLayerEl.replaceChildren();
-    showCenterCallout(calloutsLayerEl, `+${ALL_CLEAR_BONUS}`, 'Всё поле!', 50, 50, 'mega');
     showTopBanner(bannerLayerEl, TOP_BANNERS.ALL_CLEAR);
   }
 

@@ -1,6 +1,6 @@
 {
   "name": "kotikoty",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,7 +18,7 @@
     "test:audio": "node tests/browser/audio.mjs",
     "test:layout": "node tests/browser/layout.mjs",
     "test:perf": "node tests/browser/performance.mjs",
-    "test:browser": "node tests/browser/smoke.mjs"
+    "test:browser": "node tests/browser/smoke.mjs && node tests/browser/gestures.mjs && node tests/browser/modes.mjs"
   },
   "dependencies": {
     "@capacitor/android": "9.2.0",

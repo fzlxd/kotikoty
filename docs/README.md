@@ -1,8 +1,8 @@
-# kotikoty — документация (`v1.7.1`)
+# kotikoty — документация (`v1.8.0`)
 
 Пазл-игра в стиле Block Blast (поле `8×8`) с пастельными 3D-котиками, глянцевым блеском очищаемых линий, схождением фигур от краёв к центру, прозрачными мыльными пузыриками, большими комбо-баннерами, выровненным звуком, автоматическими бесшовными обновлениями, онбордингом игрока с выбором котика, фильтром матов (RU/EN) и общей онлайн-таблицей лидеров (Топ-10) только для настоящих игроков.
 
-[Оформление](DESIGN_SYSTEM.md) · [Ресурсы](ASSETS.md) · [Проверки](TESTING.md) · [Замеры](PERFORMANCE.md) · [История версий](CHANGELOG.md)
+[Режимы и правила](GAME_DESIGN.md) · [Наблюдения и проверки](GAMEPLAY_RESEARCH.md) · [Оформление](DESIGN_SYSTEM.md) · [Ресурсы](ASSETS.md) · [Проверки](TESTING.md) · [Замеры](PERFORMANCE.md) · [История версий](CHANGELOG.md)
 
 ## Структура проекта
 
@@ -11,7 +11,7 @@ kotikoty/
 ├── index.html                  # Точка входа с PWA/Apple мета-тегами и разметкой
 ├── AGENTS.md                   # Инструкции и 3-уровневые правила для ИИ-агентов (AAIF)
 ├── .github/workflows/ci.yml    # CI-проверка (typecheck, test:ci, build, hygiene & ESM guard)
-├── package.json                # Единый источник версии (1.7.1), скрипты и зависимости
+├── package.json                # Единый источник версии (1.8.0), скрипты и зависимости
 ├── tsconfig.json               # Строгий TypeScript 7-конфиг (включает src, api, tests)
 ├── vite.config.ts              # Vite 8 (base: './', __APP_VERSION__, генерация version.json & sw.js)
 ├── capacitor.config.ts         # Конфиг Capacitor 9 для iOS (SPM) и Android
@@ -34,9 +34,11 @@ kotikoty/
 │   ├── vite-env.d.ts           # Типы Vite и __APP_VERSION__
 │   ├── types/game.ts           # Общие интерфейсы и типы
 │   ├── core/                   # Чистая платформо-независимая логика
+│   │   ├── journey.ts          # Стартовые поля и цели десяти заданий
+│   │   ├── shelves.ts          # Сдвиг групп, падение и прогноз
 │   │   ├── match.ts            # Ход, очистка, серия, раздача и конец партии
 │   │   ├── leaderboard.ts      # Общие ограничения и контракт клиента и сервера
-│   │   ├── constants.ts        # Константы, 37 фигур, палитры, баннеры, USER_RESET_EPOCH
+│   │   ├── constants.ts        # Константы, 39 фигур, палитры, баннеры, USER_RESET_EPOCH
 │   │   ├── rules.ts            # Правила игры, очки, группировка очисток, баннеры
 │   │   ├── balance.ts          # Адаптивный генератор троек и проверка проходимости
 │   │   ├── integrity.ts        # Подписанный конверт localStorage и runLedger
@@ -67,6 +69,7 @@ kotikoty/
     ├── PERFORMANCE.md          # Сравнение сборок и ограничения
     ├── TESTING.md              # Проверки и мобильные сценарии
     ├── GAME_DESIGN.md          # Правила, баланс, очки, комбо-баннеры и Game Over
+    ├── GAMEPLAY_RESEARCH.md    # Наблюдения за механиками и результаты проверок
     ├── ARCHITECTURE.md         # Слои модулей, CSS, кроссбраузерность, обновления, API и звук
     ├── SECURITY.md             # Модель угроз, CSP, серверная валидация, XSS и целостность
     ├── VERSIONING.md           # Правила SemVer, тегов, релизов Web/App Store/Google Play

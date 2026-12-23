@@ -62,12 +62,14 @@ export const TOP_BANNERS: Readonly<Record<string, CelebrationBanner>> = Object.f
   NEW_RECORD: { title: 'Новый рекорд!', kicker: 'Корона твоя 👑', tier: 'record' },
 });
 
-// 37 authentic non-rotatable Block Blast shapes with progression thresholds
+// Fixed orientations, unlocked by score
 export const SHAPES: readonly ShapeDef[] = Object.freeze([
   // Singles & Dominoes
   { matrix: [[1]], weight: 4, minScore: 0 },
   { matrix: [[1, 1]], weight: 6, minScore: 0 },
   { matrix: [[1], [1]], weight: 6, minScore: 0 },
+  { matrix: [[1, 0], [0, 1]], weight: 2, minScore: 90 },
+  { matrix: [[0, 1], [1, 0]], weight: 2, minScore: 90 },
   // Trominoes
   { matrix: [[1, 1, 1]], weight: 6, minScore: 0 },
   { matrix: [[1], [1], [1]], weight: 6, minScore: 0 },

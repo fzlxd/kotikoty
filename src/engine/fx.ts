@@ -33,6 +33,7 @@ interface SoapBubble {
 }
 
 interface CenterRing {
+  color: string;
   x: number;
   y: number;
   maxR: number;
@@ -72,8 +73,9 @@ interface FxManagerOptions {
 export interface FxManager {
   resize(): void;
   spawnSoapBubbles(x: number, y: number, count: number, opts?: SoapBubbleOpts): void;
-  spawnCenterRing(x: number, y: number, maxR?: number): void;
-  spawnAllClearCelebration(): void;
+  spawnCenterRing(x: number, y: number, maxR: number, color?: string): void;
+  spawnStars(x: number, y: number, count: number, palette: readonly string[]): void;
+  readonly reduced: boolean;
   setPaused(paused: boolean): void;
   clearBoardFx(): void;
   clearTrails(): void;
@@ -87,6 +89,7 @@ export function createFxManager({
   isDragging,
 }: FxManagerOptions): FxManager {
   const fxCtx = fxCanvas.getContext('2d');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const bubbleCtx = bubbleCanvas ? bubbleCanvas.getContext('2d') : null;
 
   let particles: Particle[] = [];
@@ -252,16 +255,13 @@ export function createFxManager({
     particleRafId = requestAnimationFrame(stepParticles);
   }
 
-  function spawnAllClearCelebration(): void {
-    if (!fxCtx) return;
-    const rect = boardEl.getBoundingClientRect();
-    const palette = ['#C3EAFF', '#DFD0FF', '#FFD3A5', '#FFFFFF', '#F6C868'];
-    for (let i = 0; i < 42; i++) {
+  function spawnStars(x: number, y: number, count: number, palette: readonly string[]): void {
+    if (!fxCtx || motion.matches) return;
+    for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = 80 + Math.random() * 210;
       particles.push({
-        x: rect.width / 2,
-        y: rect.height / 2,
+        x, y,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 60,
         size: 4 + Math.random() * 7,
@@ -270,7 +270,7 @@ export function createFxManager({
         maxLife: 0.75 + Math.random() * 0.4,
         rot: Math.random() * Math.PI,
         vrot: (Math.random() - 0.5) * 10,
-        sparkle: true,
+        sparkle: i % 3 !== 0,
       });
     }
     ensureParticleLoop();
@@ -354,7 +354,7 @@ export function createFxManager({
       bubbleCtx.save();
       bubbleCtx.globalAlpha = Math.max(0, (1 - t) * 0.62);
       bubbleCtx.lineWidth = Math.max(1.2, 3.6 * (1 - t));
-      bubbleCtx.strokeStyle = 'rgba(164, 212, 255, 0.9)';
+      bubbleCtx.strokeStyle = ring.color;
       bubbleCtx.beginPath();
       bubbleCtx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
       bubbleCtx.stroke();
@@ -400,7 +400,7 @@ export function createFxManager({
   }
 
   function spawnSoapBubbles(x: number, y: number, count: number, opts: SoapBubbleOpts = {}): void {
-    if (!bubbleCanvas || !bubbleCtx || count <= 0) return;
+    if (!bubbleCanvas || !bubbleCtx || motion.matches || count <= 0) return;
     const {
       spread = 10,
       minR = 4.5,
@@ -446,9 +446,9 @@ export function createFxManager({
     ensureBubbleLoop();
   }
 
-  function spawnCenterRing(x: number, y: number, maxR = 72): void {
-    if (!bubbleCanvas || !bubbleCtx) return;
-    centerRings.push({ x, y, maxR, life: 0, maxLife: 0.42 });
+  function spawnCenterRing(x: number, y: number, maxR: number, color = '#a4d4ff'): void {
+    if (!bubbleCanvas || !bubbleCtx || motion.matches) return;
+    centerRings.push({ x, y, maxR, color, life: 0, maxLife: 0.42 });
     ensureBubbleLoop();
   }
 
@@ -479,7 +479,7 @@ export function createFxManager({
 
   // Global passive tap bursts and interpolated pointer/drag soap-bubble trail
   window.addEventListener('pointerdown', (e: PointerEvent) => {
-    if (!bubbleCtx || isInputBlocked()) return;
+    if (!bubbleCtx || motion.matches || isInputBlocked()) return;
     if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
     const burstCount = 5 + Math.floor(Math.random() * 3);
     spawnSoapBubbles(e.clientX, e.clientY, burstCount, {
@@ -496,7 +496,7 @@ export function createFxManager({
   }, { passive: true });
 
   window.addEventListener('pointermove', (e: PointerEvent) => {
-    if (!bubbleCtx || isInputBlocked()) return;
+    if (!bubbleCtx || motion.matches || isInputBlocked()) return;
     if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
     const prev = pointerTrails.get(e.pointerId);
     if (!prev) {
@@ -569,7 +569,8 @@ export function createFxManager({
     resize,
     spawnSoapBubbles,
     spawnCenterRing,
-    spawnAllClearCelebration,
+    spawnStars,
+    get reduced() { return motion.matches; },
     setPaused,
     clearBoardFx,
     clearTrails,

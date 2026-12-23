@@ -10,6 +10,35 @@ function fixedMatch(matrix: ShapeMatrix = [[1, 1, 1, 1]]) {
 }
 
 describe('match transitions', () => {
+  it('only spends grace on accepted moves and ends a streak on the third miss', () => {
+    const m = fixedMatch();
+    for (let i = 0; i < 4; i++) m.settle(m.place(i % 3, 0, (i % 2) * 4)!);
+    expect(m.combo).toBe(2);
+    for (let i = 0; i < 3; i++) {
+      const slot = (i + 1) % 3;
+      const stats = m.stats;
+      expect(m.place(slot, 0, i ? 0 : -1)).toBeNull();
+      expect(m.stats).toEqual(stats);
+      expect(m.comboGrace).toBe(3 - i);
+      expect(m.combo).toBe(2);
+      m.settle(m.place(slot, i, 0)!);
+    }
+    expect(m.comboGrace).toBe(0);
+    expect(m.combo).toBe(0);
+  });
+
+  it('distinguishes a first accepted slide from a rejected one even at zero points', () => {
+    const m = fixedMatch();
+    m.reset('shelves');
+    expect(m.slide(7, 0, 1)).toBe(false);
+    expect(m.started).toBe(false);
+    expect(m.slide(7, 2, 1)).toBe(true);
+    expect(m.started).toBe(true);
+    expect(m.stats.totalScore).toBe(0);
+    m.reset();
+    expect(m.started).toBe(false);
+  });
+
   it('rejects invalid coordinates, overlaps and repeat input without changing the score', () => {
     const m = fixedMatch();
     for (const n of [NaN, Infinity, -1, 0.5, 9]) {

@@ -8,12 +8,18 @@ interface PendingAction {
 
 export class GameTimers {
   private readonly pending = new Set<PendingAction>();
-  private paused = false;
+  private readonly holds = new Set<'background' | 'modal'>();
+  private pausedAt = 0;
+  private totalPause = 0;
+
+  now(): number {
+    return (this.holds.size ? this.pausedAt : performance.now()) - this.totalPause;
+  }
 
   schedule(run: () => void, delay: number): void {
     const action = { run, remaining: delay, dueAt: 0 };
     this.pending.add(action);
-    if (!this.paused) this.arm(action);
+    if (!this.holds.size) this.arm(action);
   }
 
   private arm(action: PendingAction): void {
@@ -24,19 +30,20 @@ export class GameTimers {
     }, action.remaining);
   }
 
-  pause(): void {
-    if (this.paused) return;
-    this.paused = true;
-    const now = performance.now();
+  pause(reason: 'background' | 'modal' = 'background'): void {
+    const held = this.holds.size > 0;
+    this.holds.add(reason);
+    if (held) return;
+    this.pausedAt = performance.now();
     for (const action of this.pending) {
       clearTimeout(action.handle);
-      action.remaining = Math.max(0, action.dueAt - now);
+      action.remaining = Math.max(0, action.dueAt - this.pausedAt);
     }
   }
 
-  resume(): void {
-    if (!this.paused) return;
-    this.paused = false;
+  resume(reason: 'background' | 'modal' = 'background'): void {
+    if (!this.holds.delete(reason) || this.holds.size) return;
+    this.totalPause += performance.now() - this.pausedAt;
     for (const action of this.pending) this.arm(action);
   }
 

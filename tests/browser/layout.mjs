@@ -91,6 +91,36 @@ try {
       assert.equal(await page.textContent('.lb-separator'), '•••');
       await sweep('ranking', '.leaderboard-card,.leaderboard-list');
       await page.click('#leaderboard-done-btn');
+      await page.click('#modes-btn');
+      await page.waitForTimeout(300);
+      await sweep('modes', '#mode-modal .modal-card');
+      await page.click('button[data-mode="journey"]');
+      await page.waitForTimeout(300);
+      await sweep('levels', '#journey-modal .modal-card');
+      await page.click('#stages button:enabled');
+      await sweep('journey', '#goal-value,#modes-btn,.brand-title,.hud,.tray', [
+        ['#modes-btn', '.brand-title'], ['.scores', '.hud-actions'], ['.brand-title', '#mode-name'],
+      ]);
+      await page.click('#modes-btn');
+      await page.click('button[data-mode="shelves"]');
+      await sweep('shelves', '#forecast,#shelf-hint,.tray,.hud,.board-frame', [
+        ['.board-frame', '.tray'], ['.brand-title', '#mode-name'],
+      ]);
+      await page.locator('.cell').nth(50).click();
+      await page.locator('.cell').nth(52).click();
+      await page.waitForSelector('.cell.clearing');
+      await page.waitForSelector('.cell.clearing', { state: 'detached' });
+      await page.click('#modes-btn');
+      await page.click('button[data-mode="sprint"]');
+      await page.waitForTimeout(300);
+      await sweep('confirm', '#restart-modal .modal-card');
+      await page.click('#confirm-restart-btn');
+      await page.evaluate(() => { document.querySelector('#sprint-best').textContent = '500000'; });
+      await sweep('sprint', '#goal-label,#goal-value,.hud,.tray,.board-frame', [
+        ['.scores', '.hud-actions'], ['.brand-title', '.mode-summary'], ['.mode-summary', '.hud'],
+      ]);
+      await page.click('#modes-btn');
+      await page.click('button[data-mode="classic"]');
       await page.evaluate(() => {
         for (const el of document.querySelectorAll('.score-num')) el.textContent = '500000';
       });

@@ -45,7 +45,7 @@ export function createRanking(player: Player, match: Match, isNative: boolean) {
           playerToken: playerCreds.playerToken,
           name: player.name,
           score: player.best,
-          maxCombo: getLeaderboardEntry(player.leaderboard, player.name)?.maxCombo ?? match.stats.maxCombo,
+          maxCombo: getLeaderboardEntry(player.leaderboard, player.name)?.maxCombo ?? match.rankedCombo,
           avatar: player.avatar,
         },
         isNative,
@@ -56,7 +56,7 @@ export function createRanking(player: Player, match: Match, isNative: boolean) {
 
     // A slow request started before a profile edit or game over must not overwrite newer data.
     if (requestId !== leaderboardRequestId) return;
-    if (finalRankEl && match.gameOver) {
+    if (finalRankEl && match.gameOver && match.mode === 'classic') {
       const rank = res ? res.playerRank : getPlayerRank(player.leaderboard, player.name);
       finalRankLabel.textContent = res ? 'Место' : 'Локально';
       finalRankEl.textContent = rank ? `#${rank}` : '—';

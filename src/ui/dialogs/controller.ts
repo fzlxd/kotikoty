@@ -1,7 +1,9 @@
 import { CAT_PALETTES, RANDOM_CAT_NAMES } from '../../core/constants';
+import { LEVEL_COUNT, levelGoal } from '../../core/journey';
 import { containsProfanity } from '../../core/profanity';
 import { sanitizePlayerName } from '../../core/playerName';
-import type { Match } from '../../core/match';
+import type { GameTimers } from '../../engine/gameTimers';
+import type { Mode, Match } from '../../core/match';
 import type { AudioManager } from '../../engine/audio';
 import type { FxManager } from '../../engine/fx';
 import type { NativeBridge } from '../../platform/nativeBridge';
@@ -12,6 +14,11 @@ import { createCatTileElement, triggerElementAnim } from '../renderer';
 import type { Ranking } from './ranking';
 import { pauseDialog, appShell, settingsBtn, gameoverModal, nameModal, leaderboardModal } from '../elements';
 
+const journeyModal = document.getElementById('journey-modal')!;
+const restartModal = document.getElementById('restart-modal')!;
+const restartBtn = document.getElementById('restart-btn')!;
+const keepPlaying = document.getElementById('keep-playing-btn')!;
+const modeModal = document.getElementById('mode-modal')!;
 const leaderboardBtn = document.getElementById('leaderboard-btn');
 const settingsModal = document.getElementById('settings-modal')!;
 const closeSettingsBtn = document.getElementById('close-settings-btn')!;
@@ -38,6 +45,9 @@ const leaderboardPlayerAvatarEl = document.getElementById('leaderboard-player-av
 const changeNameBtn = document.getElementById('change-name-btn');
 
 interface DialogOptions {
+  timers: GameTimers;
+  play(mode: Mode, level?: number): void;
+  completed(): number;
   player: Player;
   match: Match;
   audio: AudioManager;
@@ -52,7 +62,7 @@ interface DialogOptions {
 }
 
 export function bindDialogs({
-  player, match, audio, fx, nativeBridge, appUpdater, ranking,
+  player, match, audio, fx, nativeBridge, appUpdater, ranking, timers, play, completed,
   isSplashBlocking, syncScore, deselect, escape,
 }: DialogOptions) {
   let draftAvatar = player.avatar;
@@ -119,10 +129,12 @@ export function bindDialogs({
 
   // Modals: Name Onboarding / Rename, Leaderboard, Settings
   function showModal(active: HTMLElement | null): void {
-    for (const modal of [nameModal, leaderboardModal, settingsModal, gameoverModal]) {
+    for (const modal of [nameModal, leaderboardModal, settingsModal, gameoverModal, modeModal, journeyModal, restartModal]) {
       modal?.classList.toggle('hidden', modal !== active);
     }
     appShell.inert = Boolean(active) || isSplashBlocking();
+    if (active) timers.pause('modal');
+    else timers.resume('modal');
   }
 
   function clearNameError(): void {
@@ -187,7 +199,7 @@ export function bindDialogs({
       return;
     }
 
-    player.edit(clean, draftAvatar, match.stats.maxCombo);
+    player.edit(clean, draftAvatar, match.rankedCombo);
     syncPlayerNameLabels();
     syncScore();
 
@@ -220,8 +232,9 @@ export function bindDialogs({
     if (!leaderboardModal || isMandatoryOnboardingOpen()) return;
     deselect();
     leaderboardReturnTo = returnTo;
+    document.getElementById('leaderboard-title')!.textContent = match.mode === 'classic' ? 'Таблица лидеров' : 'Рейтинг классики';
 
-    player.record(player.best, match.stats.maxCombo);
+    player.record(player.best, match.rankedCombo);
     syncPlayerNameLabels();
     showModal(leaderboardModal);
     ranking.refresh();
@@ -245,8 +258,83 @@ export function bindDialogs({
   function closeSettings(): void {
     showModal(null);
   }
+
+  function requestGame(mode: Mode, level?: number) {
+    if (!match.started || match.gameOver) return play(mode, level);
+    const same = mode === match.mode && level === match.goal?.level;
+    document.getElementById('restart-title')!.textContent = same ? 'Начать заново?' : 'Сменить игру?';
+    document.getElementById('restart-note')!.textContent = same || match.mode === 'classic'
+      ? 'Текущее поле исчезнет. Рекорды и пройденные уровни сохранятся.'
+      : 'К этой партии можно вернуться с последнего завершённого хода.';
+    deselect();
+    showModal(restartModal);
+    keepPlaying.focus();
+    document.getElementById('confirm-restart-btn')!.onclick = () => play(mode, level);
+  }
+
+  function keepGame() {
+    showModal(null);
+    restartBtn.focus({ preventScroll: true });
+  }
+
+  restartBtn.addEventListener('click', () => {
+    if (match.goal) play('journey', match.goal.level);
+    else requestGame(match.mode);
+  });
+  keepPlaying.addEventListener('click', keepGame);
+  restartModal.addEventListener('click', e => { if (e.target === restartModal) keepGame(); });
+  modeModal.querySelectorAll('button[data-mode]').forEach((button, index) => {
+    button.prepend(createCatTileElement([4, 1, 3, 0][index], { includeShine: false }));
+  });
+
+  function openStages() {
+    const stages = document.getElementById('stages')!;
+    stages.replaceChildren();
+    for (let i = 1; i <= LEVEL_COUNT; i++) {
+      const { cat, target } = levelGoal(i);
+      if (cat === null) stages.append(createCatTileElement((i - 1) / 2, { includeShine: false }));
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.level = String(i);
+      button.disabled = i > completed() + 1;
+      const title = document.createElement('strong');
+      title.textContent = `${i <= completed() ? '✓ ' : ''}Ур. ${i}`;
+      button.append(title, cat === null ? `${target} очков` : `${target} котиков`);
+      button.addEventListener('click', () => requestGame('journey', i));
+      stages.append(button);
+    }
+    showModal(journeyModal);
+    stages.querySelectorAll<HTMLButtonElement>('button:enabled')[Math.min(completed(), LEVEL_COUNT - 1)].focus();
+  }
+  journeyModal.addEventListener('click', e => {
+    if (e.target === journeyModal || e.target === journeyModal.querySelector('.secondary-btn')) showModal(modeModal);
+  });
+
+  function closeModes() {
+    showModal(match.gameOver ? gameoverModal : null);
+  }
+
+  for (const id of ['modes-btn', 'end-modes-btn']) {
+    document.getElementById(id)!.addEventListener('click', () => {
+      deselect();
+      audio.sfx.uiClick();
+      nativeBridge.hapticUiTap();
+      document.getElementById('stage-number')!.textContent = `${completed()}/${LEVEL_COUNT}`;
+      showModal(modeModal);
+      modeModal.querySelector('button')!.focus({ preventScroll: true });
+    });
+  }
+  modeModal.addEventListener('click', (e) => {
+    const button = (e.target as Element).closest('button');
+    if (button?.dataset.mode === 'journey') return openStages();
+    if (button?.dataset.mode) requestGame(button.dataset.mode as Mode);
+    else if (button || e.target === modeModal) closeModes();
+  });
   document.addEventListener('keydown', (e: KeyboardEvent) => {
     if (pauseDialog.open || e.key !== 'Escape') return;
+    if (!restartModal.classList.contains('hidden')) return keepGame();
+    if (!journeyModal.classList.contains('hidden')) return showModal(modeModal);
+    if (!modeModal.classList.contains('hidden')) return closeModes();
     if (nameModal && !nameModal.classList.contains('hidden')) {
       if (nameModalMode === 'rename') closeNameModal();
       return;

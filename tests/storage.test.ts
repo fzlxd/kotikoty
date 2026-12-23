@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as constants from '../src/core/constants';
 import { STORAGE_KEYS } from '../src/core/constants';
 import { wrapSignedPayload } from '../src/core/integrity';
+import { createMatch } from '../src/core/match';
 import {
+  localRuns,
   applyUserResetEpochIfNeeded,
   getLeaderboardEntry,
   getOrCreatePlayerCredentials,
@@ -58,6 +60,30 @@ describe('real-only leaderboard storage & legacy migration', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('persists extra runs separately and ignores damaged data without touching classic', () => {
+    saveBestScore(72);
+    const m = createMatch();
+    m.reset('sprint');
+    m.settle(m.place(0, 0, 0)!);
+    const run = m.checkpoint(250000, true)!;
+    const slots = localRuns();
+    slots.save('sprint', 0, run);
+    slots.save('classic', 0, run);
+    expect(localRuns().load('sprint', 0)).toEqual(run);
+    expect(slots.load('classic', 0)).toBeNull();
+    expect(slots.load('journey', 1)).toBeNull();
+    const key = 'kotikoty_run_sprint_0_v1';
+    memStorage.setItem(key, memStorage.getItem(key)!.replace('250000', '265000'));
+    expect(localRuns().load('sprint', 0)).toBeNull();
+    slots.save('sprint', 0, null);
+    expect(memStorage.getItem(key)).toBeNull();
+    expect(loadBestScore()).toBe(72);
+    expect(loadLeaderboard()).toEqual([]);
+    vi.stubGlobal('localStorage', undefined);
+    slots.save('sprint', 0, run);
+    expect(slots.load('sprint', 0)).toEqual(run);
   });
 
   it.each([[400, 230], [230, 400]])('repairs interrupted best/row writes (%i, %i)', (best, row) => {

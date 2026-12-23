@@ -5,10 +5,10 @@ import { createCatTileElement } from '../renderer';
 import { boardEl } from '../elements';
 
 function stripCellClearVars(cell: HTMLElement): void {
+  cell.style.removeProperty('--drop');
   cell.style.removeProperty('--clear-dx');
   cell.style.removeProperty('--clear-dy');
   cell.style.removeProperty('--clear-delay');
-  cell.style.removeProperty('--clear-dur');
   cell.style.removeProperty('--clear-z');
   cell.style.removeProperty('--shine-delay');
 }
@@ -59,11 +59,10 @@ export function createBoardView({ grid }: Match) {
     const cell = cellEls[r][c];
     const val = grid[r][c];
     if (val === null) {
-      cell.classList.remove('filled', 'ghost', 'just-placed');
+      cell.classList.remove('filled', 'just-placed');
       cell.replaceChildren();
     } else {
       cell.classList.add('filled');
-      cell.classList.remove('ghost');
       const expectedClass = `cat-tile cat-${val}`;
       const existing = cell.firstElementChild;
       if (!existing || existing.className !== expectedClass) {
@@ -75,7 +74,7 @@ export function createBoardView({ grid }: Match) {
   function reset(): void {
     cachedBoardMetrics = null;
     cellEls.forEach((row, r) => row.forEach((cell, c) => {
-      cell.classList.remove('clearing', 'will-clear');
+      cell.classList.remove('clearing', 'will-clear', 'just-placed', 'falling', 'joined', 'blocked');
       stripCellClearVars(cell);
       renderCell(r, c);
     }));
@@ -86,7 +85,7 @@ export function createBoardView({ grid }: Match) {
     invalidateMetrics() { cachedBoardMetrics = null; },
     finishClear(r: number, c: number) {
       const cell = cellEls[r][c];
-      cell.classList.remove('clearing');
+      cell.classList.remove('clearing', 'joined', 'falling');
       stripCellClearVars(cell);
       renderCell(r, c);
     },

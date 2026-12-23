@@ -131,13 +131,24 @@
 
   <main class="app-shell" inert>
     <div class="brand-header">
+      <button id="modes-btn" type="button" aria-label="Режимы игры" aria-haspopup="dialog" aria-controls="mode-modal">
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+          <g stroke="#fff" stroke-width="1.6">
+            <rect x="2" y="2" width="13" height="13" rx="4" fill="#9171eb"/>
+            <rect x="17" y="2" width="13" height="13" rx="4" fill="#f6976d"/>
+            <rect x="2" y="17" width="13" height="13" rx="4" fill="#52b9bd"/>
+            <rect x="17" y="17" width="13" height="13" rx="4" fill="#e779ad"/>
+          </g>
+        </svg><span>Режимы</span>
+      </button>
       <h1 class="brand-title">koti<span>koty</span></h1>
+      <span class="mode-summary"><span id="mode-name"></span><span id="sprint-record">Рекорд <b id="sprint-best"></b></span></span>
     </div>
 
     <header class="hud">
       <div class="scores">
         <div class="score-pill">
-          <span class="score-label">Счёт</span>
+          <span class="score-label">Счёт<span id="placed-value"></span></span>
           <span id="score-value" class="score-num">0</span>
         </div>
         <div class="score-pill score-pill-best">
@@ -158,6 +169,9 @@
             Рекорд
           </span>
           <span id="best-value" class="score-num">0</span>
+          <span id="goal-label" class="score-label"></span>
+          <span id="goal-value" class="score-num"></span>
+          <progress id="goal-meter" aria-label="Цель уровня"></progress>
         </div>
       </div>
 
@@ -228,14 +242,46 @@
     </section>
 
     <section id="tray" class="tray" aria-label="Доступные фигуры">
+      <div id="shelf-hint"><span id="shelf-note">Следующий ряд</span><div id="forecast"></div></div>
       <div class="tray-slot" data-slot="0"></div>
       <div class="tray-slot" data-slot="1"></div>
       <div class="tray-slot" data-slot="2"></div>
+      <span id="no-moves" role="status"></span>
     </section>
   </main>
 
   <div id="drag-layer" aria-hidden="true"></div>
   <canvas id="bubble-canvas" aria-hidden="true"></canvas>
+
+  <div id="restart-modal" class="modal-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="restart-title" aria-describedby="restart-note">
+    <div class="modal-card">
+      <h2 id="restart-title" class="modal-title"></h2>
+      <p class="modal-subtitle" id="restart-note"></p>
+      <button id="keep-playing-btn" class="primary-btn" type="button">Вернуться к игре</button>
+      <button id="confirm-restart-btn" class="secondary-btn" type="button">Подтвердить</button>
+    </div>
+  </div>
+
+  <div id="mode-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mode-title">
+    <div class="modal-card">
+      <h2 id="mode-title" class="modal-title">Режим игры</h2>
+      <p class="modal-subtitle">Классика идёт в общий рейтинг. Остальные партии можно продолжить на этом устройстве.</p>
+      <button type="button" data-mode="classic"><strong>Классика</strong>Собирай линии и ставь рекорды</button>
+      <button type="button" data-mode="journey"><strong>Кошачья тропа · <span id="stage-number"></span></strong>Набирай очки или собирай нужных котиков в линиях</button>
+      <button type="button" data-mode="sprint"><strong>Пять минут</strong>Отсчёт начнётся с первого хода</button>
+      <button type="button" data-mode="shelves"><strong>Полочки</strong>Сдвигай котиков вбок. Если ряд не собран, снизу появится новый</button>
+      <button type="button" class="secondary-btn">Назад</button>
+    </div>
+  </div>
+
+  <div id="journey-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="journey-title">
+    <div class="modal-card">
+      <h2 id="journey-title" class="modal-title">Кошачья тропа</h2>
+      <p class="modal-subtitle">Выбери уровень для новой партии. Котики засчитываются в собранных линиях.</p>
+      <div id="stages"></div>
+      <button type="button" class="secondary-btn">Назад</button>
+    </div>
+  </div>
 
   <div id="gameover-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
     <div class="modal-card">
@@ -271,6 +317,7 @@
 
       <div class="modal-actions">
         <button id="play-again-btn" class="primary-btn" type="button">Играть снова</button>
+        <button id="end-modes-btn" class="secondary-btn" type="button">Сменить режим</button>
         <button id="gameover-leaderboard-btn" class="secondary-btn" type="button">Таблица лидеров</button>
       </div>
     </div>

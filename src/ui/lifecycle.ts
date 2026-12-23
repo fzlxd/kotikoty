@@ -19,7 +19,10 @@ export function bindLifecycle(
   document.addEventListener('gesturechange', preventZoomGesture, { passive: false });
   document.addEventListener('gestureend', preventZoomGesture, { passive: false });
   document.addEventListener('touchstart', (e: TouchEvent) => {
-    if (e.touches.length > 1) e.preventDefault();
+    if (e.touches.length > 1) {
+      e.preventDefault();
+      cancelInput();
+    }
   }, { passive: false });
   document.addEventListener('touchmove', (e: TouchEvent) => {
     if (e.touches.length > 1) e.preventDefault();

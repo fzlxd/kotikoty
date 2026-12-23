@@ -1,117 +1,73 @@
 import { GRID_SIZE } from '../../core/constants';
 import { canPlace, getPreviewClears } from '../../core/rules';
-import type { Grid, GridCoord, TrayPiece } from '../../types/game';
+import type { Grid, TrayPiece } from '../../types/game';
 import type { NativeBridge } from '../../platform/nativeBridge';
-import { createCatTileElement } from '../renderer';
+import { createPieceGrid } from '../renderer';
+import { boardEl } from '../elements';
 import type { BoardView } from './view';
 
 export function createPreview(
-  grid: Grid, { cellEls }: BoardView, nativeBridge: NativeBridge,
+  grid: Grid, { cellEls, getBoardMetrics }: BoardView, nativeBridge: NativeBridge,
   getFloatingPiece: () => HTMLElement | null,
 ) {
-  let previewPieceId = -1;
-  const tiles: HTMLDivElement[] = [];
-  let previewCells: GridCoord[] = [];
-  let previewClearCells: GridCoord[] = [];
-  let lastPreviewKey = '';
-  let lastPreviewHadClears = false;
+  let ghost: HTMLElement | null = null;
+  let pieceId = -1;
+  let lastRow = -1;
+  let lastCol = -1;
+  const highlights: HTMLElement[] = [];
+
+  function resetShine(): void {
+    for (const el of highlights) {
+      el.classList.remove('will-clear');
+      el.style.removeProperty('--shine-delay');
+    }
+    highlights.length = 0;
+  }
 
   function clearPreview(): void {
-    const floating = getFloatingPiece();
-    if (floating && lastPreviewHadClears) {
-      floating.querySelectorAll<HTMLElement>('.cat-tile').forEach((tile) => {
-        tile.classList.remove('will-clear');
-        tile.style.removeProperty('--shine-delay');
-      });
-    }
-    if (!lastPreviewKey && previewCells.length === 0 && previewClearCells.length === 0) return;
-    for (const { r, c } of previewCells) {
-      const cell = cellEls[r][c];
-      cell.classList.remove('ghost');
-      if (grid[r][c] === null) cell.replaceChildren();
-    }
-    for (const { r, c } of previewClearCells) {
-      const cell = cellEls[r][c];
-      cell.classList.remove('will-clear');
-      cell.style.removeProperty('--shine-delay');
-    }
-    previewCells = [];
-    previewClearCells = [];
-    lastPreviewKey = '';
-    lastPreviewHadClears = false;
+    resetShine();
+    ghost?.remove();
+    ghost = null;
   }
 
   function showPreview(piece: TrayPiece, startRow: number, startCol: number): void {
-    if (!piece || !canPlace(piece.matrix, startRow, startCol, grid)) {
+    if (!canPlace(piece.matrix, startRow, startCol, grid)) return clearPreview();
+    if (ghost && piece.id === pieceId && startRow === lastRow && startCol === lastCol) return;
+
+    // Keep the 64 cells untouched when moving a preview between ordinary positions.
+    const metrics = getBoardMetrics();
+    if (!ghost || pieceId !== piece.id) {
       clearPreview();
-      return;
+      pieceId = piece.id;
+      ghost = createPieceGrid(piece, 'ghost', metrics);
+      ghost.setAttribute('aria-hidden', 'true');
+      boardEl.prepend(ghost);
     }
-    const key = `${piece.id}:${startRow}:${startCol}`;
-    if (key === lastPreviewKey) return;
+    lastRow = startRow;
+    lastCol = startCol;
+    ghost.style.transform = `translate3d(${startCol * metrics.stepX}px, ${startRow * metrics.stepY}px, 0)`;
 
-    const prevHadClears = lastPreviewHadClears;
-    clearPreview();
-    lastPreviewKey = key;
-    if (previewPieceId !== piece.id) {
-      previewPieceId = piece.id;
-      tiles.length = 0;
-    }
+    const hadClears = highlights.length > 0;
+    resetShine();
+    const { rows, cols } = getPreviewClears(grid, piece.matrix, startRow, startCol);
+    if (!rows.length && !cols.length) return;
+    if (!hadClears) nativeBridge.hapticSnapPreview();
 
-    const clears = getPreviewClears(grid, piece.matrix, startRow, startCol);
-    const hasClears = clears.rows.length > 0 || clears.cols.length > 0;
-    lastPreviewHadClears = hasClears;
-    if (hasClears && !prevHadClears) {
-      nativeBridge.hapticSnapPreview();
-    }
-    const clearSet = new Set<number>();
-    clears.rows.forEach((r) => {
-      for (let c = 0; c < GRID_SIZE; c++) clearSet.add(r * GRID_SIZE + c);
-    });
-    clears.cols.forEach((c) => {
-      for (let r = 0; r < GRID_SIZE; r++) clearSet.add(r * GRID_SIZE + c);
-    });
-
-    for (let r = 0; r < piece.rows; r++) {
-      for (let c = 0; c < piece.cols; c++) {
-        if (!piece.matrix[r][c]) continue;
-        const gr = startRow + r;
-        const gc = startCol + c;
-        const cell = cellEls[gr][gc];
-        cell.classList.add('ghost');
-        const tile = tiles[previewCells.length] ??= createCatTileElement(piece.color);
-        cell.replaceChildren(tile);
-        previewCells.push({ r: gr, c: gc });
-      }
-    }
-
-    clearSet.forEach((cellKey) => {
-      const r = Math.floor(cellKey / GRID_SIZE);
-      const c = cellKey % GRID_SIZE;
-      const cell = cellEls[r][c];
-      cell.style.setProperty('--shine-delay', `${-((14 - (r + c)) * 65)}ms`);
-      cell.classList.add('will-clear');
-      previewClearCells.push({ r, c });
-    });
-
-    // Strict per-tile shine on the dragged piece: ONLY squares inside a clearable row/column gleam
     const floating = getFloatingPiece();
-    if (floating && hasClears) {
-      const blocks = floating.children;
-      let idx = 0;
-      for (let r = 0; r < piece.rows; r++) {
-        for (let c = 0; c < piece.cols; c++) {
-          const block = blocks[idx++] as HTMLElement | undefined;
-          if (!piece.matrix[r][c] || !block) continue;
-          const gr = startRow + r;
-          const gc = startCol + c;
-          const inClearLine = clearSet.has(gr * GRID_SIZE + gc);
-          block.classList.toggle('will-clear', inClearLine);
-          if (inClearLine) {
-            block.style.setProperty('--shine-delay', `${-((14 - (gr + gc)) * 65)}ms`);
-          } else {
-            block.style.removeProperty('--shine-delay');
-          }
-        }
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        if (!rows.includes(r) && !cols.includes(c)) continue;
+        const delay = `${-((14 - (r + c)) * 65)}ms`;
+        const shine = (el: HTMLElement) => {
+          el.style.setProperty('--shine-delay', delay);
+          el.classList.add('will-clear');
+          highlights.push(el);
+        };
+        shine(cellEls[r][c]);
+        if (!piece.matrix[r - startRow]?.[c - startCol]) continue;
+        const i = (r - startRow) * piece.cols + c - startCol;
+        shine(ghost.children[i] as HTMLElement);
+        if (floating) shine(floating.children[i] as HTMLElement);
       }
     }
   }

@@ -1,4 +1,4 @@
-import type { CelebrationBanner, LeaderboardEntry } from '../types/game';
+import type { BoardMetrics, CelebrationBanner, LeaderboardEntry, TrayPiece } from '../types/game';
 import { TOP_LIMIT } from '../core/leaderboard';
 import { CAT_PALETTES } from '../core/constants';
 import { sanitizePlayerName } from '../platform/storage';
@@ -39,6 +39,28 @@ export function createCatTileElement(
     tile.appendChild(glint);
   }
   return tile;
+}
+
+export function createPieceGrid(piece: TrayPiece, className: string, metrics?: BoardMetrics): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = className;
+  if (metrics) {
+    el.style.gridTemplateColumns = `repeat(${piece.cols}, ${metrics.cellW}px)`;
+    el.style.gridTemplateRows = `repeat(${piece.rows}, ${metrics.cellH}px)`;
+    el.style.columnGap = `${metrics.gapX}px`;
+    el.style.rowGap = `${metrics.gapY}px`;
+  }
+  for (const row of piece.matrix) {
+    for (const filled of row) {
+      if (filled) el.appendChild(createCatTileElement(piece.color, { includeShine: !!metrics }));
+      else {
+        const gap = document.createElement('div');
+        gap.className = 'piece-gap';
+        el.appendChild(gap);
+      }
+    }
+  }
+  return el;
 }
 
 export function triggerElementAnim(el: HTMLElement | null, cls: string): void {
@@ -156,7 +178,8 @@ export function showCenterCallout(
   const el = document.createElement('div');
   el.className = `callout callout-tier-${tier}`;
   el.style.left = `${Math.max(16, Math.min(84, xPercent))}%`;
-  el.style.top = `${Math.max(14, Math.min(86, yPercent))}%`;
+  // Leave room for the entire rising label below the combo bar, even on a short board.
+  el.style.top = `max(${tier === '1' ? 80 : 100}px, ${Math.min(86, yPercent)}%)`;
 
   if (ptsText) {
     const pts = document.createElement('span');
@@ -197,7 +220,7 @@ export function showTopBanner(bannerLayerEl: HTMLElement | null, { kicker, title
 
   bannerLayerEl.appendChild(card);
   card.addEventListener('animationend', (event) => {
-    if (event.animationName === 'bannerPop') card.remove();
+    if (event.target === card && !event.pseudoElement) card.remove();
   });
 }
 
@@ -208,7 +231,7 @@ export function createScoreAnimator(scoreEl: HTMLElement, bestEl: HTMLElement): 
 
   return {
     sync(targetScore: number, targetBest: number, instant = false): void {
-      if (instant) {
+      if (instant || matchMedia('(prefers-reduced-motion: reduce)').matches) {
         if (rafId !== null) {
           cancelAnimationFrame(rafId);
           rafId = null;

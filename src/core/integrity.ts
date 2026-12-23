@@ -12,7 +12,7 @@ interface UnwrapResult<T> {
 }
 
 interface RunLedger {
-  reset(): void;
+  reset(saved?: RunStats): void;
   recordPlace(count: number): number;
   recordClear(lines: number, comboLevel: number): number;
   recordAllClear(): number;
@@ -91,12 +91,12 @@ export function createRunLedger(): RunLedger {
   let totalScore = 0;
 
   return {
-    reset() {
-      placedCells = 0;
-      linesCleared = 0;
-      maxCombo = 0;
-      allClears = 0;
-      totalScore = 0;
+    reset(saved) {
+      placedCells = saved?.placedCells ?? 0;
+      linesCleared = saved?.linesCleared ?? 0;
+      maxCombo = saved?.maxCombo ?? 0;
+      allClears = saved?.allClears ?? 0;
+      totalScore = saved?.totalScore ?? 0;
     },
     recordPlace(count: number) {
       const { placedPoints } = calculateMoveScoring({ placedCount: count, linesCleared: 0, combo: 0 });

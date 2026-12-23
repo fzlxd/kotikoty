@@ -40,3 +40,22 @@ it('cancels the old match on restart, including work queued while paused', () =>
   vi.runAllTimers();
   expect(callback).not.toHaveBeenCalled();
 });
+
+it('only advances the sprint clock after both the modal and background holds are lifted', () => {
+  vi.useFakeTimers();
+  const timers = new GameTimers();
+  const start = timers.now();
+  const callback = vi.fn();
+  timers.schedule(callback, 1000);
+  vi.advanceTimersByTime(900);
+  timers.pause('modal');
+  vi.advanceTimersByTime(20_000);
+  timers.pause();
+  timers.resume();
+  vi.advanceTimersByTime(30_000);
+  expect(timers.now() - start).toBe(900);
+  timers.resume('modal');
+  vi.advanceTimersByTime(100);
+  expect(callback).toHaveBeenCalledOnce();
+  expect(timers.now() - start).toBe(1000);
+});
