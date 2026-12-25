@@ -1,3 +1,4 @@
+import { USER_RESET_EPOCH } from '../src/core/constants';
 import { describe, expect, it } from 'vitest';
 import {
   computeCompositeScore,
@@ -13,8 +14,16 @@ const VALID_ID = '550e8400-e29b-41d4-a716-446655440000';
 const VALID_TOKEN = 'a'.repeat(48);
 
 describe('global leaderboard server validation logic', () => {
+  it('rejects queued scores from previous clients before storing them', () => {
+    const row = { playerId: VALID_ID, playerToken: VALID_TOKEN, name: 'Луна', avatar: 0, score: 300, maxCombo: 1 };
+    for (const epoch of [undefined, '2026-12-20-1', null]) {
+      expect(validateSubmitBody({ ...row, epoch })).toEqual({ ok: false, error: 'Client update required' });
+    }
+    expect(validateSubmitBody({ ...row, epoch: USER_RESET_EPOCH }).ok).toBe(true);
+  });
+
   it('rejects invisible names while preserving joined emoji', () => {
-    const entry = { playerId: VALID_ID, playerToken: VALID_TOKEN, score: 1, maxCombo: 0, avatar: 0 };
+    const entry = { epoch: USER_RESET_EPOCH, playerId: VALID_ID, playerToken: VALID_TOKEN, score: 1, maxCombo: 0, avatar: 0 };
     for (const name of [23, true, ['Луна'], {}, null, '\u200d', '\u2800', '\u3164', '\ufe0f', '\u0301']) {
       expect(validateSubmitBody({ ...entry, name }).ok).toBe(false);
     }
@@ -33,7 +42,7 @@ describe('global leaderboard server validation logic', () => {
   });
 
   it('validates completed levels and their offline timestamps', () => {
-    const row = { playerId: VALID_ID, playerToken: VALID_TOKEN, name: 'Луна', avatar: 0, score: 0, maxCombo: 0 };
+    const row = { epoch: USER_RESET_EPOCH, playerId: VALID_ID, playerToken: VALID_TOKEN, name: 'Луна', avatar: 0, score: 0, maxCombo: 0 };
     for (const level of [-1, 1.5, '2', null, 11]) expect(validateSubmitBody({ ...row, level }).ok).toBe(false);
     for (const completedAt of [null, 0, -1, 1.5, '123']) {
       expect(validateSubmitBody({ ...row, level: 2, completedAt }).ok).toBe(false);
@@ -75,7 +84,7 @@ describe('global leaderboard server validation logic', () => {
 
   it('accepts valid payloads and rejects profane, XSS-empty, and out-of-range fields', () => {
     const ok = validateSubmitBody({
-      playerId: VALID_ID,
+      epoch: USER_RESET_EPOCH, playerId: VALID_ID,
       playerToken: VALID_TOKEN,
       name: '  🐈‍⬛Мур123!  ',
       score: 1200,
@@ -90,7 +99,7 @@ describe('global leaderboard server validation logic', () => {
 
     expect(
       validateSubmitBody({
-        playerId: VALID_ID,
+        epoch: USER_RESET_EPOCH, playerId: VALID_ID,
         playerToken: VALID_TOKEN,
         name: 'х.у.й',
         score: 100,
@@ -101,7 +110,7 @@ describe('global leaderboard server validation logic', () => {
 
     expect(
       validateSubmitBody({
-        playerId: VALID_ID,
+        epoch: USER_RESET_EPOCH, playerId: VALID_ID,
         playerToken: VALID_TOKEN,
         name: 'ClassicCat',
         score: 9999999,
@@ -112,7 +121,7 @@ describe('global leaderboard server validation logic', () => {
 
     expect(
       validateSubmitBody({
-        playerId: VALID_ID,
+        epoch: USER_RESET_EPOCH, playerId: VALID_ID,
         playerToken: VALID_TOKEN,
         name: 'ClassicCat',
         score: 100,
@@ -123,7 +132,7 @@ describe('global leaderboard server validation logic', () => {
 
     expect(
       validateSubmitBody({
-        playerId: VALID_ID,
+        epoch: USER_RESET_EPOCH, playerId: VALID_ID,
         playerToken: VALID_TOKEN,
         name: 'ClassicCat',
         score: 100,

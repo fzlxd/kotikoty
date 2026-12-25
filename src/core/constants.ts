@@ -8,23 +8,28 @@ export const DEFAULT_MUSIC_VOL = 0.55;
 export const DEFAULT_SFX_VOL = 0.55;
 export const DEFAULT_HAPTICS_ENABLED = true;
 
-export const USER_RESET_EPOCH = '2026-12-20-1';
+export const USER_RESET_EPOCH = '2026-12-25-1';
+
+// Keep old tabs and cached clients from overwriting the new player's data.
+export function storageKey(key: string): string {
+  return key + ':' + USER_RESET_EPOCH;
+}
 
 export const STORAGE_KEYS = Object.freeze({
-  BEST: 'kotikoty_best_v2',
-  GUEST_COMBO: 'kotikoty_guest_combo_v1',
-  LEGACY_BEST: 'kotikoty_block_blast_best_v1',
-  PLAYER_NAME: 'kotikoty_player_name_v1',
-  PLAYER_AVATAR: 'kotikoty_player_avatar_v1',
-  PLAYER_ID: 'kotikoty_player_id_v1',
-  PLAYER_TOKEN: 'kotikoty_player_token_v1',
-  RESET_EPOCH: 'kotikoty_reset_epoch_v1',
-  LEADERBOARD: 'kotikoty_leaderboard_v2',
-  LEGACY_LEADERBOARD: 'kotikoty_leaderboard_v1',
-  MUSIC_VOL: 'kotikoty_music_vol_v1',
-  SFX_VOL: 'kotikoty_sfx_vol_v1',
-  HAPTICS_ENABLED: 'kotikoty_haptics_enabled_v1',
-  LEGACY_SOUND: 'kotikoty_block_blast_sound_v1',
+  BEST: storageKey('kotikoty_best_v2'),
+  GUEST_COMBO: storageKey('kotikoty_guest_combo_v1'),
+  LEGACY_BEST: storageKey('kotikoty_block_blast_best_v1'),
+  PLAYER_NAME: storageKey('kotikoty_player_name_v1'),
+  PLAYER_AVATAR: storageKey('kotikoty_player_avatar_v1'),
+  PLAYER_ID: storageKey('kotikoty_player_id_v1'),
+  PLAYER_TOKEN: storageKey('kotikoty_player_token_v1'),
+  RESET_EPOCH: 'kotikoty_reset_epoch_v2',
+  LEADERBOARD: storageKey('kotikoty_leaderboard_v2'),
+  LEGACY_LEADERBOARD: storageKey('kotikoty_leaderboard_v1'),
+  MUSIC_VOL: storageKey('kotikoty_music_vol_v1'),
+  SFX_VOL: storageKey('kotikoty_sfx_vol_v1'),
+  HAPTICS_ENABLED: storageKey('kotikoty_haptics_enabled_v1'),
+  LEGACY_SOUND: storageKey('kotikoty_block_blast_sound_v1'),
 });
 
 export const ASSET_PATHS = Object.freeze({

@@ -1,3 +1,4 @@
+import { USER_RESET_EPOCH } from '../src/core/constants.js';
 import { LEVEL_COUNT } from '../src/core/journey.js';
 import type { Redis } from '@upstash/redis';
 import { TOP_LIMIT, MAX_AVATAR_INDEX, MAX_PLAUSIBLE_SCORE, MAX_PLAUSIBLE_COMBO, type LeaderboardSubmitInput } from '../src/core/leaderboard.js';
@@ -5,11 +6,13 @@ import {
   toPublicEntry, type PublicLeaderboardEntry, computeCompositeScore, hashSecret, isValidPlayerId, safeHashEquals, sanitizeLeaderboardName, type StoredLeaderboardProfile,
 } from './_leaderboardLogic.js';
 
-export const ZSET_KEY = 'kotikoty:lb:zset';
-export const LEVELS_KEY = 'kotikoty:lb:levels';
+// Separate the live boards from in-flight writes to older deployments.
+const prefix = 'kotikoty:lb:' + USER_RESET_EPOCH + ':';
+export const ZSET_KEY = prefix + 'zset';
+export const LEVELS_KEY = prefix + 'levels';
 // The high digits select a level, the low 13 hold the completion time in milliseconds.
 const LEVEL_STRIDE = 10_000_000_000_000;
-export const PROFILES_KEY = 'kotikoty:lb:profiles';
+export const PROFILES_KEY = prefix + 'profiles';
 
 export function parseStoredProfile(raw: unknown): StoredLeaderboardProfile | null {
   if (!raw) return null;

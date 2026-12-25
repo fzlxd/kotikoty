@@ -1,3 +1,4 @@
+import { USER_RESET_EPOCH } from '../../src/core/constants.ts';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
@@ -83,6 +84,7 @@ try {
     await page.waitForSelector('#gameover-modal');
     assert.equal(await text('#result-title'), 'Уровень пройден!');
     assert.equal(await text('#final-rank-label'), 'Локально');
+    assert.equal(posts.at(-1).epoch, USER_RESET_EPOCH);
     assert.equal(posts.at(-1).level, 1);
     assert.equal(posts.at(-1).score, 4);
     assert.equal(posts.at(-1).maxCombo, 0);

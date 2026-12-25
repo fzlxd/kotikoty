@@ -1,3 +1,4 @@
+import { USER_RESET_EPOCH } from '../core/constants';
 import type { Mode } from '../core/match';
 import { LEVEL_COUNT } from '../core/journey';
 import type { GlobalLeaderboardResponse, LeaderboardEntry } from '../types/game';
@@ -91,7 +92,7 @@ export async function submitGlobalScore(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       cache: 'no-store',
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...input, epoch: USER_RESET_EPOCH }),
       signal: controller.signal,
     });
     if (!res.ok) return null;

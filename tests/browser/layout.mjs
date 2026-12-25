@@ -1,3 +1,4 @@
+import { storageKey } from '../../src/core/constants.ts';
 import assert from 'node:assert/strict';
 import { chromium, firefox, webkit } from 'playwright';
 import { preview } from 'vite';
@@ -39,10 +40,12 @@ try {
           },
         });
         HTMLMediaElement.prototype.play = async function () { this.muted = true; };
-        localStorage.setItem('kotikoty_stage_v1', '9');
         Math.random = () => 0.4934;
       });
       await page.goto(process.argv[2] || server.resolvedUrls.local[0]);
+      await page.waitForSelector('#main-menu:not(.hidden)');
+      await page.evaluate(key => localStorage.setItem(key, '9'), storageKey('kotikoty_stage_v1'));
+      await page.reload();
       await page.waitForSelector('#main-menu:not(.hidden)');
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.evaluate(() => Array.from(document.fonts).filter(f => f.status === 'loaded').length), 3);

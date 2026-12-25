@@ -17,7 +17,7 @@ interface DragState {
   pieceEl: HTMLDivElement;
   floatingEl: HTMLDivElement | null;
   metrics: BoardMetrics;
-  liftY: number;
+  touchLimit: number | null;
   startX: number;
   startY: number;
   dragThreshold: number;
@@ -57,11 +57,18 @@ export function bindBoardInput(
   }
 
   // Drag-and-Drop (1:1 board scale) + Click-to-Select fallback
-  function computeDropCoords(piece: TrayPiece, clientX: number, clientY: number, liftY: number, metrics: BoardMetrics) {
+  function computeDropCoords({ piece, metrics, touchLimit }: DragState, clientX: number, clientY: number) {
     const pieceW = piece.cols * metrics.cellW + (piece.cols - 1) * metrics.gapX;
     const pieceH = piece.rows * metrics.cellH + (piece.rows - 1) * metrics.gapY;
     const topLeftX = clientX - pieceW / 2;
-    const topLeftY = clientY + liftY - pieceH / 2;
+    // Keep the entire piece above the fingertip. Ease the gap down near the
+    // tray so the bottom row remains reachable, even for a five-cell column.
+    let topLeftY = clientY - 14 - pieceH / 2;
+    if (touchLimit !== null) {
+      const edgeGap = touchLimit - metrics.boardRect.bottom - 0.75 * metrics.stepY;
+      const clearance = Math.min(104, Math.max(0, edgeGap) + 0.55 * Math.max(0, touchLimit - clientY));
+      topLeftY = clientY - clearance - pieceH;
+    }
     const exactCol = (topLeftX - metrics.originX) / metrics.stepX;
     const exactRow = (topLeftY - metrics.originY) / metrics.stepY;
     const col = Math.round(exactCol);
@@ -88,8 +95,8 @@ export function bindBoardInput(
 
   function positionDrag(clientX: number, clientY: number): void {
     if (!dragState || !dragState.floatingEl) return;
-    const { piece, floatingEl, metrics, liftY } = dragState;
-    const { row, col, exactRow, exactCol, topLeftX, topLeftY } = computeDropCoords(piece, clientX, clientY, liftY, metrics);
+    const { piece, floatingEl } = dragState;
+    const { row, col, exactRow, exactCol, topLeftX, topLeftY } = computeDropCoords(dragState, clientX, clientY);
     floatingEl.style.transform = `translate3d(${topLeftX}px, ${topLeftY}px, 0)`;
 
     let snapRow: number | null = null;
@@ -255,10 +262,11 @@ export function bindBoardInput(
     audio.ensureAudio();
 
     const metrics = getBoardMetrics();
-    // Keep even the last row's magnetic edge above the slots. Landscape uses the screen edge.
-    const trayGap = traySlotEls[0].getBoundingClientRect().top - metrics.boardRect.bottom;
-    const room = trayGap > 0 ? trayGap - metrics.stepY * 0.2 : innerHeight - metrics.boardRect.bottom;
-    const liftY = e.pointerType === 'touch' ? -Math.max(0, Math.min(76, room)) : -14;
+    // In landscape the tray sits beside the board. Cache the boundary once per gesture.
+    const trayTop = traySlotEls[0].getBoundingClientRect().top;
+    const touchLimit = e.pointerType === 'touch'
+      ? (trayTop > metrics.boardRect.bottom ? trayTop : innerHeight)
+      : null;
 
     // Defer drag sprite creation & lift until movement crosses touch-slop threshold so taps never jitter
     dragState = {
@@ -267,7 +275,7 @@ export function bindBoardInput(
       pieceEl,
       floatingEl: null,
       metrics,
-      liftY,
+      touchLimit,
       startX: e.clientX,
       startY: e.clientY,
       dragThreshold: e.pointerType === 'mouse' ? 6 : 8,

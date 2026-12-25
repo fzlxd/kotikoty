@@ -132,6 +132,34 @@ try {
     await tap('#play-again-btn');
     assert.equal(await page.textContent('#banner-layer'), 'Перетащи фигуру на поле');
     assert.equal(await page.locator('.filled,.unplaceable').count(), 0);
+    // A tall piece should clear the finger by the same distance as a short one.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.querySelector('#board').clientWidth > 340);
+    if (await pause.isVisible()) await resume();
+    const mobileSlot = await slot.boundingBox();
+    const board = await page.locator('#board').boundingBox();
+    const finger = { x: board.x + board.width * 3 / 16, y: board.y + board.height * 3 / 8 + 104 };
+    await touch('touchStart', { x: mobileSlot.x + mobileSlot.width / 2, y: mobileSlot.y + mobileSlot.height / 2 });
+    await slot.locator('.pressing').waitFor({ state: 'attached' });
+    await touch('touchMove', finger);
+    await page.waitForSelector('.ghost');
+    for (const dy of [0, 40]) {
+      if (dy) {
+        await touch('touchMove', { ...finger, y: finger.y + dy });
+        await page.waitForFunction(y => document.querySelector('.drag-piece').getBoundingClientRect().top > y,
+          board.y + dy / 2);
+      }
+      const piece = await page.locator('.drag-piece').boundingBox();
+      assert.ok(piece.height > 120);
+      assert.ok(Math.abs(finger.y + dy - piece.y - piece.height - 104) < 2);
+    }
+    if (process.env.KOTIKOTY_SHOTS) {
+      await page.screenshot({ path: process.env.KOTIKOTY_SHOTS + '/lift.png' });
+    }
+    await touch('touchEnd');
+    await page.waitForSelector('.cell.filled');
+    assert.equal(await page.locator('.filled').count(), 9);
+    assert.equal(await page.locator('.filled').first().getAttribute('data-row'), '1');
     assert.deepEqual(errors, []);
     console.log('320x480 drag, touch interruption, capture, bottom row, fast release and restart OK');
   } finally { await browser.close(); }

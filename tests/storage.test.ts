@@ -96,7 +96,7 @@ describe('real-only leaderboard storage & legacy migration', () => {
     expect(localRuns().load('journey', 2)).toEqual(run);
     expect(slots.load('classic', 0)).toBeNull();
     expect(slots.load('journey', 1)).toBeNull();
-    const key = 'kotikoty_run_journey_2_v2';
+    const key = constants.storageKey('kotikoty_run_journey_2_v2');
     memStorage.setItem(key, memStorage.getItem(key)! + '!');
     expect(localRuns().load('journey', 2)).toBeNull();
     slots.save('journey', 2, null);
@@ -240,7 +240,7 @@ describe('real-only leaderboard storage & legacy migration', () => {
     expect(loadPlayerName()).toBe('Классика');
   });
 
-  it('applies one-time user reset epoch without wiping audio/haptics or post-reset data', () => {
+  it('resets every game setting, record and checkpoint once, leaving unrelated data alone', () => {
     savePlayerName('СтарыйКот');
     savePlayerAvatar(2);
     saveBestScore(999);
@@ -252,8 +252,17 @@ describe('real-only leaderboard storage & legacy migration', () => {
     saveSfxVolume(0.3);
     saveHapticsEnabled(false);
 
-    expect(applyUserResetEpochIfNeeded('2026-12-20-1')).toBe(true);
-    expect(memStorage.getItem(STORAGE_KEYS.RESET_EPOCH)).toBe('2026-12-20-1');
+    memStorage.setItem('other_app', 'keep');
+    for (const key of ['reset_epoch_v1', 'stage_v1', 'completed_9_v1', 'sprint_v1', 'shelves_v1',
+      'run_sprint_0_v1', 'run_journey_9_v2', 'block_blast_sound_v1']) {
+      memStorage.setItem('kotikoty_' + key, '9');
+    }
+    localProgress().save(3);
+    expect(applyUserResetEpochIfNeeded()).toBe(true);
+    expect(memStorage.length).toBe(2);
+    expect(memStorage.getItem('other_app')).toBe('keep');
+    expect(localProgress().value).toBe(0);
+    expect(memStorage.getItem(STORAGE_KEYS.RESET_EPOCH)).toBe(constants.USER_RESET_EPOCH);
     expect(loadPlayerName()).toBe('');
     expect(memStorage.getItem(STORAGE_KEYS.PLAYER_AVATAR)).toBeNull();
     expect(memStorage.getItem(STORAGE_KEYS.PLAYER_ID)).toBeNull();
@@ -262,8 +271,11 @@ describe('real-only leaderboard storage & legacy migration', () => {
     expect(memStorage.getItem(STORAGE_KEYS.LEGACY_BEST)).toBeNull();
     expect(memStorage.getItem(STORAGE_KEYS.LEGACY_LEADERBOARD)).toBeNull();
     expect(loadLeaderboard()).toEqual([]);
-    expect(loadAudioSettings()).toEqual({ musicVol: 0.4, sfxVol: 0.3 });
-    expect(loadHapticsEnabled()).toBe(false);
+    expect(loadAudioSettings()).toEqual({ musicVol: 0.55, sfxVol: 0.55 });
+    expect(loadHapticsEnabled()).toBe(true);
+    saveMusicVolume(0.21);
+    saveHapticsEnabled(false);
+    localProgress().save(1);
 
     savePlayerName('НовыйКот');
     saveBestScore(120);
@@ -271,7 +283,13 @@ describe('real-only leaderboard storage & legacy migration', () => {
     expect(newCreds.playerId).not.toBe(oldCreds.playerId);
 
     // Repeating with same epoch must NOT wipe newly created data
-    expect(applyUserResetEpochIfNeeded('2026-12-20-1')).toBe(false);
+    expect(applyUserResetEpochIfNeeded()).toBe(false);
+    memStorage.setItem('kotikoty_player_name_v1', 'СтарыйКот');
+    memStorage.setItem('kotikoty_stage_v1', '9');
+    memStorage.setItem('kotikoty_best_v2', wrapSignedPayload(999));
+    expect(localProgress().value).toBe(1);
+    expect(loadAudioSettings().musicVol).toBe(0.21);
+    expect(loadHapticsEnabled()).toBe(false);
     expect(loadPlayerName()).toBe('НовыйКот');
     expect(loadBestScore()).toBe(120);
     expect(getOrCreatePlayerCredentials()).toEqual(newCreds);

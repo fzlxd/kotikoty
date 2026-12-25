@@ -34,6 +34,15 @@ it.skipIf(!installed)('keeps ownership and best results under concurrent saves',
   };
   try {
     for (let i = 0; i < 100 && !existsSync(socket); i++) await wait(10);
+    // An older deployment may finish a write after the reset.
+    await db.zadd('kotikoty:lb:zset', { score: 999, member: input.playerId });
+    await db.zadd('kotikoty:lb:levels', { score: 999, member: input.playerId });
+    await db.hset('kotikoty:lb:profiles', { [input.playerId]: 'obsolete' });
+    for (const journey of [false, true]) {
+      expect(await readSnapshot(db, input.playerId, journey)).toEqual({
+        top: [], totalPlayers: 0, playerEntry: null, playerRank: null,
+      });
+    }
     expect(await saveRecord(db, input)).toBe('ignored_zero');
     expect(await db.zcard(ZSET_KEY)).toBe(0);
     const results = await Promise.all([

@@ -6,6 +6,7 @@ import {
   DEFAULT_MUSIC_VOL,
   DEFAULT_SFX_VOL,
   STORAGE_KEYS,
+  storageKey,
   USER_RESET_EPOCH,
 } from '../core/constants';
 import {
@@ -49,27 +50,21 @@ function removeStorageKey(key: string): void {
   }
 }
 
-// One-time full wipe of player profiles, credentials, scores, and leaderboards when USER_RESET_EPOCH advances
-export function applyUserResetEpochIfNeeded(epoch = USER_RESET_EPOCH): boolean {
-  if (readStorageString(STORAGE_KEYS.RESET_EPOCH, '') === epoch) {
+// Run before creating the player, settings, credentials or level state.
+export function applyUserResetEpochIfNeeded(): boolean {
+  try {
+    if (localStorage.getItem(STORAGE_KEYS.RESET_EPOCH) === USER_RESET_EPOCH) return false;
+    // Include dynamic checkpoints and retired modes, without clearing other apps on this origin.
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    for (const key of keys) {
+      if (key?.startsWith('kotikoty_')) localStorage.removeItem(key);
+    }
+    localStorage.setItem(STORAGE_KEYS.RESET_EPOCH, USER_RESET_EPOCH);
+    return true;
+  } catch {
+    // No marker on failure. Retry on the next launch if storage becomes available.
     return false;
   }
-  const keysToClear = [
-    STORAGE_KEYS.PLAYER_NAME,
-    STORAGE_KEYS.PLAYER_AVATAR,
-    STORAGE_KEYS.PLAYER_ID,
-    STORAGE_KEYS.PLAYER_TOKEN,
-    STORAGE_KEYS.BEST,
-    STORAGE_KEYS.GUEST_COMBO,
-    STORAGE_KEYS.LEGACY_BEST,
-    STORAGE_KEYS.LEADERBOARD,
-    STORAGE_KEYS.LEGACY_LEADERBOARD,
-  ];
-  for (const key of keysToClear) {
-    removeStorageKey(key);
-  }
-  writeStorageString(STORAGE_KEYS.RESET_EPOCH, epoch);
-  return true;
 }
 
 function readStorageNumber(key: string, fallback: number): number {
@@ -380,12 +375,12 @@ export function localRuns() {
   return {
     load(mode: Mode, level: number) {
       if (mode === 'classic') return null;
-      const key = `kotikoty_run_${mode}_${level}_v2`;
+      const key = storageKey(`kotikoty_run_${mode}_${level}_v2`);
       return session.has(key) ? session.get(key) : unwrapSignedPayload<Checkpoint>(readStorageString(key)).data;
     },
     save(mode: Mode, level: number, run: Checkpoint | null) {
       if (mode === 'classic') return;
-      const key = `kotikoty_run_${mode}_${level}_v2`;
+      const key = storageKey(`kotikoty_run_${mode}_${level}_v2`);
       session.set(key, run);
       if (run) writeStorageString(key, wrapSignedPayload(run));
       else removeStorageKey(key);
@@ -395,11 +390,11 @@ export function localRuns() {
 
 // Keep completed stages even if persistence or the network is unavailable.
 export function localProgress() {
-  const name = 'kotikoty_stage_v1';
+  const name = storageKey('kotikoty_stage_v1');
   const stored = readStorageNumber(name, 0);
   let value = isValidScoreNumber(stored) ? stored : 0;
   // A separate, level-specific timestamp keeps the original numeric progress key readable.
-  const key = (level: number) => 'kotikoty_completed_' + level + '_v1';
+  const key = (level: number) => storageKey('kotikoty_completed_' + level + '_v1');
   const time = readStorageNumber(key(value), 0);
   let completedAt = value && Number.isSafeInteger(time) && time > 0 ? time : undefined;
   return {

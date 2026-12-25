@@ -1,3 +1,4 @@
+import { USER_RESET_EPOCH } from '../src/core/constants.js';
 import { LEVEL_COUNT } from '../src/core/journey.js';
 import {
   MAX_AVATAR_INDEX, MAX_PLAUSIBLE_COMBO, MAX_PLAUSIBLE_SCORE, type LeaderboardSubmitInput,
@@ -66,6 +67,9 @@ export function validateSubmitBody(raw: unknown): SubmitValidationResult {
     return { ok: false, error: 'Invalid request body' };
   }
   const rec = raw as Record<string, unknown>;
+  if (rec.epoch !== USER_RESET_EPOCH) {
+    return { ok: false, error: 'Client update required' };
+  }
   if (!isValidPlayerId(rec.playerId)) {
     return { ok: false, error: 'Invalid playerId' };
   }
