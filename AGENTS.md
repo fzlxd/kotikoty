@@ -1,6 +1,6 @@
 # AGENTS.md — kotikoty
 
-Cardboard prototype of the 8×8 puzzle game (Russian UI). The original artwork and four-mode build remain on main at 5c1f40c. Web/PWA deployed to Vercel (`https://kotikoty.vercel.app`) with automatic idle/refresh seamless updates (`sw.js` + `version.json`), two global Top-10 leaderboards (`Upstash Redis` `fra1` via `/api/leaderboard`), RU/EN profanity filter, and structured for Capacitor 9 packaging (iOS App Store & Google Play).
+Cardboard edition of the 8×8 puzzle game (Russian UI, v1.9.0). Preserve the original artwork and four-mode build in main history at 5c1f40c (archive/v1.8.0, tag v1.8.0). Web/PWA deployed to Vercel (`https://kotikoty.vercel.app`) with automatic idle/refresh seamless updates (`sw.js` + `version.json`), two global Top-10 leaderboards (`Upstash Redis` `fra1` via `/api/leaderboard`), RU/EN profanity filter, and structured for Capacitor 9 packaging (iOS App Store & Google Play).
 
 ## Stack
 - **Node.js 26 LTS** (see .nvmrc), npm ci. Keep build and CI on the same major.
@@ -53,7 +53,7 @@ npm run cap:sync     # build + npx cap sync (after cap add ios/android)
 - Adding new external dependencies, analytics, or backend endpoints.
 
 ### ALWAYS
-- Preserve the local Fredoka 700 wordmark and Nunito UI, WOFF2 preloads, offline cache and both OFL notices. Keep original portraits on main. Use solid colours and geometric placeholders in this branch. See [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) and [docs/ASSETS.md](docs/ASSETS.md).
+- Preserve the local Fredoka 700 wordmark and Nunito UI, WOFF2 preloads, offline cache and both OFL notices. Keep original portraits on main in docs/artwork/v1.8.0, outside the web bundle. Use solid colours and geometric placeholders in the cardboard edition. See [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) and [docs/ASSETS.md](docs/ASSETS.md).
 - Keep Redis record updates atomic. Test competing writes on an isolated local Redis socket. Do not log request data, credentials or raw storage errors. Use official vibration APIs only. See [docs/TESTING.md](docs/TESTING.md) and [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Read `AGENTS.md` and the relevant `docs/` files before editing** so changes stay consistent with established naming (`camelCase` TS, `kebab-case` CSS, `UPPER_SNAKE_CASE` docs), module boundaries, CSS order, and existing mechanics.
 - **Isolate test fixtures strictly inside `tests/`** — never import test helpers or fake records from `src/`.
